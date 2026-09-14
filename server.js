@@ -256,6 +256,21 @@ app.get('/api/driver/wallet', requireDriver, async (req, res) => {
   res.json(await drivers.walletView(req.driver));
 });
 
+// Trip history for the driver themselves — previously the only record
+// of a completed trip was a wallet ledger line; now the full details
+// (customer, category, price, rating) are actually retrievable.
+app.get('/api/driver/trips', requireDriver, async (req, res) => {
+  res.json({ trips: await trips.listTripsForDriver(req.driver.id) });
+});
+
+// Rider-facing trip history — looked up by phone since riders don't
+// have accounts/tokens the way drivers do.
+app.get('/api/rider/trips', async (req, res) => {
+  const { phone } = req.query;
+  if (!phone) return res.status(400).json({ error: 'Phone number required' });
+  res.json({ trips: await trips.listTripsForRider(phone) });
+});
+
 app.post('/api/driver/wallet/topup-request', requireDriver, async (req, res) => {
   const { amount, momoRef } = req.body || {};
   const result = await drivers.requestTopup(req.driver.id, Number(amount), momoRef);
@@ -860,34 +875,39 @@ io.on('connection', (socket) => {
       if (!listing || !listing.active || listing.shopStatus !== 'approved' || listing.shopCountry !== country) {
         return ack && ack({ error: 'This item is no longer available.' });
       }
-      r.proposedFare = listing.price;
+      const quantity = Math.max(1, Math.round(Number(data.quantity) || 1));
+      const totalPrice = listing.price * quantity;
+      r.proposedFare = totalPrice;
       r.listingId = listing.id;
       r.listingName = listing.name;
+      r.quantity = quantity;
       r.status = 'matched';
       requests.set(id, r);
 
       const threadId = nextId('thr');
       const driverSocketId = driverSocketsByDriverId.get(listing.driverId) || null;
+      const unitLabel = listing.unit === 'other' ? listing.unitCustomText : listing.unit;
       const t = {
         id: threadId, requestId: id, driverSocketId, driverId: listing.driverId,
         driverName: listing.shopName, driverPhone: listing.shopPhone,
         vehiclePlate: null, vehicleModel: null, vehicleColor: null,
         pricingModel: 'per_listing', serviceCategory: category, vehicleType: data.vehicleType,
         riderPhone: socket.data.riderPhone, riderSocketId: socket.id,
-        offers: [{ by: 'driver', price: listing.price, ts: Date.now() }],
-        status: 'accepted', finalPrice: listing.price
+        offers: [{ by: 'driver', price: totalPrice, ts: Date.now() }],
+        status: 'accepted', finalPrice: totalPrice
       };
       threads.set(threadId, t);
 
       socket.emit('ride:matched', {
-        threadId, price: listing.price, role: 'rider', counterpartName: listing.shopName, counterpartPhone: listing.shopPhone,
+        threadId, price: totalPrice, role: 'rider', counterpartName: listing.shopName, counterpartPhone: listing.shopPhone,
         serviceCategory: category, vehicleType: data.vehicleType,
-        negotiationLabel: `${listing.name} (${listing.unit === 'other' ? listing.unitCustomText : listing.unit})`,
+        negotiationLabel: `${listing.name} × ${quantity} ${unitLabel}`,
         moneyDirection: 'requester_pays_provider'
       });
       if (driverSocketId) {
         io.to(driverSocketId).emit('ride:matched', {
-          threadId, price: listing.price, role: 'driver', counterpartName: r.riderName, counterpartPhone: r.riderPhone, pickup: r.pickup
+          threadId, price: totalPrice, role: 'driver', counterpartName: r.riderName, counterpartPhone: r.riderPhone, pickup: r.pickup,
+          orderDetail: `${listing.name} × ${quantity} ${unitLabel}`
         });
       }
       return ack && ack({ requestId: id, threadId, matched: true });

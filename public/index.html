@@ -134,8 +134,8 @@
       <span class="conn-state down" id="connState">connecting…</span>
     </div>
     <div class="mode-switch">
-      <button id="btnRiderMode" class="active">Rider</button>
-      <button id="btnDriverMode">Driver</button>
+      <button id="btnRiderMode" class="active">Customer</button>
+      <button id="btnDriverMode">Provider</button>
     </div>
   </div>
 
@@ -150,6 +150,13 @@
       <h2>What do you need?</h2>
       <p class="sub">Choose what you're looking for today.</p>
       <div class="category-grid" id="categoryGrid"></div>
+      <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:14px;">📜 My trips</button>
+    </div>
+
+    <div id="stepMyTrips" class="hidden">
+      <button class="btn-back-cat" id="btnBackFromMyTrips">← Back</button>
+      <h2>My trips</h2>
+      <div id="myTripsList"></div>
     </div>
 
     <div id="stepMarketBrowse" class="hidden">
@@ -473,9 +480,12 @@
         <button class="btn btn-outline" id="btnUpdateRate" style="margin-top:0;">Update my rate</button>
       </div>
 
+      <button class="btn btn-outline" id="btnShowDriverTrips" style="margin-bottom:14px;">📜 My trip history</button>
+      <div id="driverTripsList" class="hidden" style="margin-bottom:14px;"></div>
+
       <div id="driverReqSectionTitle">
-        <h2 style="margin-top:18px;">Ride requests nearby</h2>
-        <p class="sub">Riders' proposed fares appear here live.</p>
+        <h2 style="margin-top:18px;" id="driverReqHeading">Requests nearby</h2>
+        <p class="sub" id="driverReqSubheading">Customers' proposed offers appear here live.</p>
       </div>
       <div id="driverReqList"></div>
       <div class="empty-note" id="driverEmpty">No requests right now — new offers appear here the moment a rider posts one, from any device.</div>
@@ -736,7 +746,28 @@ function wireSearch(inputId, listId, onPick){
 }
 
 /* ---------------- Rider flow ---------------- */
-function showStep(id){ ['stepCategoryPicker','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id)); }
+function showStep(id){ ['stepCategoryPicker','stepMyTrips','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id)); }
+
+document.getElementById('btnShowMyTrips').onclick = async ()=>{
+  showStep('stepMyTrips');
+  const list = document.getElementById('myTripsList');
+  list.innerHTML = '<p class="sub">Loading…</p>';
+  try{
+    const res = await fetch(`/api/rider/trips?phone=${encodeURIComponent(myPhone)}`);
+    const data = await res.json();
+    if (!data.trips.length){ list.innerHTML = '<p class="sub">No trips yet.</p>'; return; }
+    list.innerHTML = data.trips.map(t => `
+      <div class="listing-card" style="cursor:default;">
+        <div class="listing-info">
+          <div class="listing-name">${t.service_category.charAt(0).toUpperCase()+t.service_category.slice(1)} ${t.status==='cancelled'?'(cancelled)':''}</div>
+          <div class="listing-shop">${t.driver_name || 'Unknown provider'} · ${new Date(Number(t.ended_at)).toLocaleDateString()}</div>
+        </div>
+        <div class="listing-price">${t.currency||''} ${t.final_price?fmtUGX(t.final_price):'—'}${t.rating_stars?`<br><span style="font-weight:400;font-size:11.5px;">${'★'.repeat(t.rating_stars)}</span>`:''}</div>
+      </div>
+    `).join('');
+  }catch(e){ list.innerHTML = '<p class="sub">Could not load your trips.</p>'; }
+};
+document.getElementById('btnBackFromMyTrips').onclick = ()=> showStep('stepCategoryPicker');
 
 function clearTripUI(resetMap=true){
   showStep('stepCategoryPicker');
@@ -795,14 +826,19 @@ async function loadMarketListings(){
 }
 
 function orderMarketListing(listing){
-  if (!confirm(`Order ${listing.name} from ${listing.shopName} for ${listing.currency} ${fmtUGX(listing.price)}?`)) return;
+  const unitLabel = listing.unit === 'other' ? listing.unitCustomText : listing.unit;
+  const qtyInput = prompt(`How many ${unitLabel} of ${listing.name}?`, '1');
+  if (qtyInput === null) return; // cancelled
+  const quantity = Math.max(1, Math.round(parseFloat(qtyInput) || 1));
+  const total = listing.price * quantity;
+  if (!confirm(`Order ${quantity} ${unitLabel} of ${listing.name} from ${listing.shopName} for ${listing.currency} ${fmtUGX(total)} total?`)) return;
   if (!pickup){ toast('Set your delivery location on the map first, then try again'); return; }
   showStep('stepSearching');
   document.getElementById('searchPickupName').textContent = pickup.name;
-  document.getElementById('searchFareShown').textContent = `${listing.currency} ${fmtUGX(listing.price)}`;
+  document.getElementById('searchFareShown').textContent = `${listing.currency} ${fmtUGX(total)}`;
   socket.emit('ride:create', {
     pickup: pickup.latlng, drop: pickup.latlng, pickupName: pickup.name, dropName: pickup.name,
-    serviceCategory: 'market', vehicleType: 'general_store', listingId: listing.id, km: 0
+    serviceCategory: 'market', vehicleType: 'general_store', listingId: listing.id, quantity, km: 0
   }, (res)=>{
     if (res && res.error){ toast(res.error); showStep('stepMarketBrowse'); return; }
     if (res && res.requestId) myRequestId = res.requestId;
@@ -1572,6 +1608,12 @@ function updateDriverUI(status, reviewNote, wallet){
     document.getElementById('shopManageSection').classList.toggle('hidden', !isShop);
     document.getElementById('driverReqSectionTitle').classList.toggle('hidden', isShop);
     document.getElementById('driverReqList').classList.toggle('hidden', isShop);
+    if (!isShop){
+      const catDef = riderCategoriesList.find(c=>c.code===myDriverCategory);
+      const label = catDef?.label || 'Requests';
+      document.getElementById('driverReqHeading').textContent = `${label} nearby`;
+      document.getElementById('driverReqSubheading').textContent = `Customers' proposed offers appear here live.`;
+    }
     const myCategoryDef = riderCategoriesList.find(c=>c.code===myDriverCategory);
     const usesFixedRate = myCategoryDef?.subTypes.some(s=>s.pricingModel==='fixed_by_provider');
     document.getElementById('rateUpdateSection').classList.toggle('hidden', !usesFixedRate);
@@ -1583,6 +1625,29 @@ function updateDriverUI(status, reviewNote, wallet){
     showDriverState('driverRejected');
   }
 }
+let driverTripsShown = false;
+document.getElementById('btnShowDriverTrips').onclick = async ()=>{
+  const list = document.getElementById('driverTripsList');
+  driverTripsShown = !driverTripsShown;
+  list.classList.toggle('hidden', !driverTripsShown);
+  if (!driverTripsShown) return;
+  list.innerHTML = '<p class="sub">Loading…</p>';
+  try{
+    const res = await fetch('/api/driver/trips', { headers: { Authorization: `Bearer ${driverToken}` } });
+    const data = await res.json();
+    if (!data.trips.length){ list.innerHTML = '<p class="sub">No trips yet.</p>'; return; }
+    list.innerHTML = data.trips.map(t => `
+      <div class="listing-card" style="cursor:default;">
+        <div class="listing-info">
+          <div class="listing-name">${t.service_category.charAt(0).toUpperCase()+t.service_category.slice(1)} ${t.status==='cancelled'?'(cancelled)':''}</div>
+          <div class="listing-shop">${t.rider_name || 'Customer'} · ${new Date(Number(t.ended_at)).toLocaleDateString()}</div>
+        </div>
+        <div class="listing-price">${t.currency||''} ${t.final_price?fmtUGX(t.final_price):'—'}${t.commission_amount?`<br><span style="font-weight:400;font-size:11px;">−${fmtUGX(t.commission_amount)} commission</span>`:''}</div>
+      </div>
+    `).join('');
+  }catch(e){ list.innerHTML = '<p class="sub">Could not load your trips.</p>'; }
+};
+
 document.getElementById('btnUpdateRate').onclick = async ()=>{
   const fixedRate = parseInt(document.getElementById('newFixedRateInput').value, 10);
   if (!fixedRate || fixedRate <= 0){ toast('Enter a valid rate'); return; }

@@ -1155,3 +1155,22 @@ the API directly.
 No code change or redeploy is needed for a price adjustment anymore —
 this was the whole point of building the settings-override system in
 the first place, and now there's an actual page to use it from.
+
+## Fixing the gaps — Market quantity, trip history for real people
+
+### Market quantity — fixed, and a second bug caught in the same pass
+Orders now correctly support a quantity — "3 kg of rice" charges 3× the
+listed price, not a flat single-unit charge regardless of how much was
+ordered. **While fixing this, found a second real bug**: the shop side
+of the match was still being told the old per-unit price, meaning for
+any multi-quantity order, the seller would have seen a lower number
+than what the customer was actually being charged. Both fixed together
+and verified: ordered 3kg at 5,000/kg, confirmed both the customer and
+the shop see 15,000, not 5,000.
+
+### Trip history — now visible to the people who lived it, not just the admin
+The permanent `trips` table existed, but only the admin panel could see
+it. Riders now have a "📜 My trips" screen (from the category picker),
+and drivers have the same on their dashboard — both pulling from the
+same real, persistent records, confirmed with a live test on both
+sides.
