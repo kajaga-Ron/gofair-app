@@ -15,6 +15,7 @@
  */
 
 const express = require('express');
+const crypto = require('crypto');
 const http = require('http');
 const path = require('path');
 const { Server } = require('socket.io');
@@ -630,6 +631,62 @@ function nextId(prefix) {
   return `${prefix}_${Date.now().toString(36)}_${(counter++).toString(36)}`;
 }
 
+// ---------------- Stopped-ride safety check ----------------
+// Once a ride has started, if the driver's phone shows no real movement
+// (more than ~60 m) for STOP_ALERT_MINUTES (default 10), the rider gets an
+// in-app check: "Your ride has stopped for a while — are you okay?" with
+// buttons to call emergency services or GoFair support, or tap "I'm okay".
+const STOP_ALERT_MS = (Number(process.env.STOP_ALERT_MINUTES) || 10) * 60 * 1000;
+const STOP_MOVE_METERS = 60;
+
+function metersBetween(a, b) {
+  const R = 6371000, toRad = d => d * Math.PI / 180;
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+
+function noteDriverMovement(t, lat, lng) {
+  t.lastDriverPos = { lat, lng, at: Date.now() };
+  if (!t.started) return;
+  if (!t.lastMove || t.lastMove.lat === null || metersBetween(t.lastMove, { lat, lng }) > STOP_MOVE_METERS) {
+    t.lastMove = { lat, lng, at: Date.now() };
+    t.stopAlertSent = false; // moving again — a later stop can trigger a fresh check
+  }
+}
+
+async function raiseStoppedRideReport(t, reason) {
+  const r = requests.get(t.requestId);
+  const pos = t.lastDriverPos ? ` Last driver location: https://maps.google.com/?q=${t.lastDriverPos.lat},${t.lastDriverPos.lng}` : '';
+  const car = [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ');
+  const msg = `STOPPED RIDE ALERT — ${reason} Driver: ${t.driverName || '?'} (${t.driverPhone || 'no phone'})${car ? ', ' + car : ''}. ` +
+    `Rider: ${t.riderName || r?.riderName || ''} ${t.riderPhone || ''}. Trip ${t.id}.${pos}`;
+  try { await drivers.createSupportReport({ reporterRole: 'rider', reporterPhone: t.riderPhone, threadId: t.id, message: msg }); }
+  catch (e) { console.error('stopped-ride report failed', e); }
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const t of threads.values()) {
+    if (t.status !== 'accepted' || !t.started || t.stopAlertSent || !t.lastMove) continue;
+    if (now - t.lastMove.at < STOP_ALERT_MS) continue;
+    t.stopAlertSent = true;
+    const country = config.getCountry(t.country || config.DEFAULT_COUNTRY);
+    const riderOnline = t.riderSocketId && io.sockets.sockets.get(t.riderSocketId);
+    if (riderOnline) {
+      io.to(t.riderSocketId).emit('trip:safetyCheck', {
+        threadId: t.id,
+        minutes: Math.round((now - t.lastMove.at) / 60000),
+        emergencyNumber: country.emergencyNumber || null,
+        supportPhone: process.env.SUPPORT_PHONE_NUMBER || null
+      });
+    } else {
+      // Rider's app is closed or offline — they can't see the check, so flag it for an admin to follow up.
+      raiseStoppedRideReport(t, 'Ride stopped for ' + Math.round((now - t.lastMove.at) / 60000) + ' min and the rider\'s app is offline.');
+    }
+  }
+}, 30000);
+
 function requestPublicView(r) {
   return {
     id: r.id, riderName: r.riderName, pickup: r.pickup, drop: r.drop,
@@ -1051,16 +1108,28 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       t.riderSocketId = r.riderSocketId;
       t.riderPhone = r.riderPhone;
       t.country = r.country;
+      t.riderName = r.riderName;
     }
     const driverSocket = io.sockets.sockets.get(t.driverSocketId);
     if (driverSocket) t.driverId = driverSocket.data.driverId;
 
+    // Rides use a start code (like Yego/Uber PIN): the rider sees it, the
+    // driver must type it in before the trip can start. Proves the right
+    // passenger got into the right car.
+    if ((t.serviceCategory || 'ride') === 'ride') {
+      t.startCode = String(crypto.randomInt(1000, 10000));
+      t.codeAttempts = 0;
+    }
+
     io.to(t.driverSocketId).emit('ride:matched', {
       threadId, price: finalPrice, role: 'driver', counterpartName: r ? r.riderName : 'Rider',
-      counterpartPhone: r ? r.riderPhone : null, pickup: r ? r.pickup : null
+      counterpartPhone: r ? r.riderPhone : null, pickup: r ? r.pickup : null,
+      drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
+      km: r ? r.km : null, requiresStartCode: !!t.startCode
     });
     if (r) {
       io.to(r.riderSocketId).emit('ride:matched', {
+        startCode: t.startCode || null,
         threadId, price: finalPrice, role: 'rider', counterpartName: t.driverName,
         counterpartPhone: t.driverPhone,
         vehiclePlate: t.vehiclePlate, vehicleModel: t.vehicleModel, vehicleColor: t.vehicleColor,
@@ -1085,6 +1154,9 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
   socket.on('trip:complete', async ({ threadId }) => {
     const t = threads.get(threadId);
     if (!t || t.status !== 'accepted' || t.driverSocketId !== socket.id) return;
+    if (t.startCode && !t.started) {
+      return socket.emit('trip:error', { threadId, error: 'Enter the rider\'s trip code to start the trip first.' });
+    }
     t.status = 'completed';
 
     const resolvedBaseRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
@@ -1141,11 +1213,46 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
   socket.on('location:update', ({ threadId, lat, lng }) => {
     const t = threads.get(threadId);
     if (!t || t.status !== 'accepted' || typeof lat !== 'number' || typeof lng !== 'number') return;
+    if (t.driverSocketId === socket.id) noteDriverMovement(t, lat, lng);
     if (t.driverSocketId === socket.id && t.riderSocketId) {
       io.to(t.riderSocketId).emit('location:update', { threadId, lat, lng, from: 'driver' });
     } else if (t.riderSocketId === socket.id && t.driverSocketId) {
       io.to(t.driverSocketId).emit('location:update', { threadId, lat, lng, from: 'rider' });
     }
+  });
+
+  // Driver types in the code the rider reads out. 5 wrong tries locks
+  // entry for a minute, so the code can't be guessed by trial and error.
+  socket.on('trip:start', ({ threadId, code }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId);
+    if (!t || t.status !== 'accepted' || t.driverSocketId !== socket.id) return reply({ error: 'Trip not found.' });
+    if (!t.startCode) return reply({ error: 'This trip does not use a start code.' });
+    if (t.started) return reply({ ok: true });
+    if (t.codeLockedUntil && Date.now() < t.codeLockedUntil) {
+      return reply({ error: 'Too many wrong codes. Wait a minute, then ask the rider to read the code on their screen.' });
+    }
+    if (String(code || '').trim() !== t.startCode) {
+      t.codeAttempts = (t.codeAttempts || 0) + 1;
+      if (t.codeAttempts >= 5) { t.codeLockedUntil = Date.now() + 60000; t.codeAttempts = 0; }
+      return reply({ error: 'Wrong code. Ask the rider for the 4-digit code on their screen.' });
+    }
+    t.started = true;
+    t.startedAt = Date.now();
+    t.lastMove = t.lastDriverPos ? { ...t.lastDriverPos, at: Date.now() } : { lat: null, lng: null, at: Date.now() };
+    t.stopAlertSent = false;
+    reply({ ok: true });
+    socket.emit('trip:started', { threadId });
+    if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:started', { threadId });
+  });
+
+  // Rider's answer to the "your ride has stopped" check.
+  socket.on('trip:safetyResponse', async ({ threadId, needHelp }) => {
+    const t = threads.get(threadId);
+    if (!t || t.riderSocketId !== socket.id) return;
+    if (!needHelp) { t.safetyOkAt = Date.now(); return; }
+    await raiseStoppedRideReport(t, 'Rider pressed "I need help" after the ride stopped.');
+    socket.emit('trip:safetyHelpSent', { threadId });
   });
 
   socket.on('trip:arrived', ({ threadId }) => {

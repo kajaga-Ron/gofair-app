@@ -129,6 +129,22 @@
   .req-route .to{color:var(--ink-soft);font-weight:500;}
   .req-price{font-weight:800;font-size:19px;color:var(--teal);font-variant-numeric:tabular-nums;flex:none;}
   .req-dist{font-size:11.5px;color:var(--ink-soft);margin-top:4px;}
+  .route-lines{font-size:13.5px;line-height:1.45;}
+  .route-lines .rl{display:flex;gap:8px;align-items:flex-start;margin-bottom:3px;}
+  .route-lines .dot{width:9px;height:9px;border-radius:50%;margin-top:5px;flex:none;}
+  .route-lines .dot.p{background:var(--teal);} .route-lines .dot.d{background:var(--rust);}
+  .route-lines .lbl{font-size:11px;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;font-weight:700;}
+  .link-btn{background:none;border:none;color:var(--teal);font-weight:700;font-size:12.5px;padding:4px 0;cursor:pointer;font-family:inherit;}
+  .trip-code-box{background:var(--asphalt);color:var(--paper);border-radius:12px;padding:12px 14px;margin:10px 0;display:flex;align-items:center;gap:12px;}
+  .trip-code-box .code{font-size:28px;font-weight:800;letter-spacing:.25em;font-variant-numeric:tabular-nums;}
+  .trip-code-box .txt{font-size:12.5px;line-height:1.35;opacity:.9;}
+  .code-entry{display:flex;gap:8px;margin-top:10px;}
+  .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
+  .safety-modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:flex-end;justify-content:center;}
+  .safety-modal .sheet{background:#fff;border-radius:18px 18px 0 0;padding:20px 18px 24px;width:100%;max-width:480px;}
+  .safety-modal h3{margin:0 0 6px;font-size:18px;}
+  .safety-modal p{margin:0 0 14px;color:var(--ink-soft);font-size:14px;line-height:1.45;}
+  .safety-modal .btn{margin-top:8px;}
   .req-actions{display:flex;gap:8px;margin-top:10px;}
   .req-actions .btn{margin-top:0;flex:1;padding:9px;font-size:13px;}
   .toast{position:absolute;left:50%;top:70px;transform:translateX(-50%);background:var(--asphalt);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:13px;font-weight:600;z-index:900;box-shadow:0 4px 14px rgba(0,0,0,0.3);opacity:0;pointer-events:none;transition:opacity .25s ease, transform .25s ease;max-width:85%;text-align:center;}
@@ -236,6 +252,10 @@
         <div class="avatar" id="tripAvatar">–</div>
         <div><div class="status-title" id="tripDriverName">–</div><div class="status-sub" id="tripCarInfo">Fare agreed at <span id="tripFareVal"></span></div></div>
         <div class="eta-chip" id="tripEta">on the way</div>
+      </div>
+      <div class="trip-code-box hidden" id="tripCodeBox">
+        <div class="code" id="tripCodeValue">----</div>
+        <div class="txt"><b>Your trip code.</b> Only give it to the driver once you're in the right car — check the plate first. The trip can't start without it.</div>
       </div>
       <div class="contact-row">
         <a class="btn btn-outline contact-btn" id="btnCallDriver" href="#">📞 Call driver</a>
@@ -661,10 +681,17 @@ function initMap(){
   map.on('click', (e)=>{
     if (role !== 'rider') return;
     const isTwoLocation = ['ride','delivery','cargo'].includes(selectedCategory);
-    if (!isTwoLocation){ setPickup([e.latlng.lat, e.latlng.lng], "Dropped pin"); return; }
-    if (!pickup) setPickup([e.latlng.lat, e.latlng.lng], "Dropped pin");
-    else if (!drop) setDrop([e.latlng.lat, e.latlng.lng], "Dropped pin");
-    else { resetPinsOnly(); setPickup([e.latlng.lat, e.latlng.lng], "Dropped pin"); }
+    const ll = [e.latlng.lat, e.latlng.lng];
+    // Name the pin right away, then swap in the real street/area name once it's looked up.
+    const nameLater = (which)=> placeNameFor(ll[0], ll[1]).then(n=>{
+      if (!n) return;
+      if (which === 'pickup' && pickup && pickup.latlng === ll){ pickup.name = n; document.getElementById('pickupInput').value = n; }
+      if (which === 'drop' && drop && drop.latlng === ll){ drop.name = n; document.getElementById('dropInput').value = n; }
+    });
+    if (!isTwoLocation){ setPickup(ll, "Dropped pin"); nameLater('pickup'); return; }
+    if (!pickup){ setPickup(ll, "Dropped pin"); nameLater('pickup'); }
+    else if (!drop){ setDrop(ll, "Dropped pin"); nameLater('drop'); }
+    else { resetPinsOnly(); setPickup(ll, "Dropped pin"); nameLater('pickup'); }
   });
 }
 function resetPinsOnly(){
@@ -1060,6 +1087,11 @@ socket.on('ride:matched', (info)=>{
     const label = info.negotiationLabel || 'fare';
     document.getElementById('tripCarInfo').innerHTML = `${vehicleBits ? vehicleBits + ' · ' : ''}${info.vehiclePlate ? `<b>${info.vehiclePlate}</b> · ` : ''}${gettingPaid ? "You'll receive" : label.charAt(0).toUpperCase()+label.slice(1)+' agreed at'} ${currentCurrency} ${fmtUGX(info.price)}`;
     document.getElementById('tripStatusText').innerHTML = `<b>${info.counterpartName} is on the way</b> to your location.`;
+    const codeBox = document.getElementById('tripCodeBox');
+    if (info.startCode){
+      document.getElementById('tripCodeValue').textContent = info.startCode;
+      codeBox.classList.remove('hidden');
+    } else codeBox.classList.add('hidden');
     document.getElementById('btnCallDriver').href = info.counterpartPhone ? `tel:${info.counterpartPhone}` : '#';
     document.getElementById('riderChatMessages').innerHTML = '';
     document.getElementById('riderChatPanel').classList.add('hidden');
@@ -1072,6 +1104,7 @@ socket.on('ride:matched', (info)=>{
     renderActiveTrip(info);
     renderDriverRequests();
     spawnRiderOnMap(info.pickup);
+    if (info.drop) previewRouteOnMap(info.pickup, info.drop, true);
   }
 });
 let currentDriverTrip = null;
@@ -1082,6 +1115,14 @@ function renderActiveTrip(info){
   card.innerHTML = `
     <div class="title">Trip in progress</div>
     <div class="sub2">${info.counterpartName} · agreed fare ${currentCurrency} ${fmtUGX(info.price)}</div>
+    ${info.pickupName || info.dropName ? `<div class="route-lines" style="margin:8px 0 4px;">
+      <div class="rl"><span class="dot p"></span><div><div class="lbl">Pickup</div>${escapeHtml(info.pickupName || 'Pinned location')}</div></div>
+      ${info.drop && info.pickup && (info.drop[0] !== info.pickup[0] || info.drop[1] !== info.pickup[1]) ? `<div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(info.dropName || 'Pinned location')}</div></div>` : ''}
+    </div>` : ''}
+    <div style="display:flex;gap:14px;flex-wrap:wrap;">
+      ${info.pickup ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.pickup[0]},${info.pickup[1]}">🧭 Navigate to pickup</a>` : ''}
+      ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.drop[0]},${info.drop[1]}">🧭 Navigate to destination</a>` : ''}
+    </div>
     <div class="contact-row">
       <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Call rider</a>
       <button class="btn btn-outline contact-btn" id="btnMessageRider">💬 Message</button>
@@ -1108,12 +1149,33 @@ function renderActiveTrip(info){
       </div>
     </div>
     <button class="btn btn-outline" style="margin-top:10px;" id="btnMarkArrived">Mark arrived at pickup</button>
+    <div id="startCodeBlock" class="hidden">
+      <p class="sub" style="margin:10px 0 0;">Ask the rider for the 4-digit trip code on their phone, then start the trip.</p>
+      <div class="code-entry">
+        <input id="startCodeInput" type="text" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
+        <button class="btn btn-primary" id="btnStartTrip" style="margin-top:0;flex:none;padding:9px 16px;">Start trip</button>
+      </div>
+    </div>
     <button class="btn btn-primary" style="margin-top:8px;" id="btnMarkTripComplete" disabled>Mark trip complete</button>
   `;
   card.querySelector('#btnMarkArrived').onclick = (e)=>{
     socket.emit('trip:arrived', { threadId: info.threadId });
     e.target.disabled = true; e.target.textContent = 'Arrived ✓';
-    card.querySelector('#btnMarkTripComplete').disabled = false;
+    if (info.requiresStartCode){
+      card.querySelector('#startCodeBlock').classList.remove('hidden');
+      card.querySelector('#startCodeInput').focus();
+    } else {
+      card.querySelector('#btnMarkTripComplete').disabled = false;
+    }
+  };
+  card.querySelector('#btnStartTrip').onclick = ()=>{
+    const code = card.querySelector('#startCodeInput').value.trim();
+    if (!/^\d{4}$/.test(code)){ toast('Enter the 4-digit code'); return; }
+    socket.emit('trip:start', { threadId: info.threadId, code }, (res)=>{
+      if (!res || res.error){ toast(res?.error || 'Could not start the trip'); return; }
+      card.querySelector('#startCodeBlock').innerHTML = '<p class="sub" style="margin:10px 0 0;color:var(--teal);font-weight:700;">✓ Trip started — drive safely.</p>';
+      card.querySelector('#btnMarkTripComplete').disabled = false;
+    });
   };
   card.querySelector('#btnMarkTripComplete').onclick = ()=> socket.emit('trip:complete', { threadId: info.threadId });
   card.querySelector('#btnMessageRider').onclick = ()=> document.getElementById('driverChatPanel').classList.toggle('hidden');
@@ -1223,6 +1285,70 @@ socket.on('trip:driverArrived', ({threadId})=>{
   document.getElementById('tripStatusText').innerHTML = `<b>${matchedInfo.counterpartName} has arrived</b> at the pickup point.`;
   toast('Your driver has arrived');
 });
+
+socket.on('trip:started', ({threadId})=>{
+  if (role === 'rider' && matchedInfo && matchedInfo.threadId === threadId){
+    document.getElementById('tripCodeBox').classList.add('hidden');
+    document.getElementById('tripEta').textContent = 'On trip';
+    document.getElementById('tripStatusText').innerHTML = `<b>Trip started.</b> Enjoy your ride with ${escapeHtml(matchedInfo.counterpartName)}.`;
+  }
+});
+socket.on('trip:error', ({error})=> toast(error));
+
+// "Your ride has stopped for a while — is everything okay?"
+socket.on('trip:safetyCheck', ({threadId, minutes, emergencyNumber, supportPhone})=>{
+  if (document.getElementById('safetyCheckModal')) return;
+  try{ navigator.vibrate && navigator.vibrate([300,150,300]); }catch(e){}
+  const m = document.createElement('div');
+  m.className = 'safety-modal'; m.id = 'safetyCheckModal';
+  m.innerHTML = `<div class="sheet">
+    <h3>Is everything okay?</h3>
+    <p>We noticed your ride hasn't moved for about ${minutes} minutes. If you need help, call now. If everything is fine, tap "I'm okay".</p>
+    ${emergencyNumber ? `<a class="btn btn-primary" style="background:var(--rust);" href="tel:${emergencyNumber}">🚨 Call emergency (${emergencyNumber})</a>` : ''}
+    ${supportPhone ? `<a class="btn btn-outline" href="tel:${supportPhone}">📞 Call GoFair support</a>` : ''}
+    <button class="btn btn-outline" data-s="help" style="border-color:var(--rust);color:var(--rust);">I need help — alert GoFair</button>
+    <button class="btn btn-primary" data-s="ok">I'm okay</button>
+  </div>`;
+  m.onclick = (e)=>{
+    const s = e.target.dataset.s;
+    if (s === 'ok'){ socket.emit('trip:safetyResponse', { threadId, needHelp:false }); m.remove(); }
+    if (s === 'help'){ socket.emit('trip:safetyResponse', { threadId, needHelp:true }); m.remove(); }
+  };
+  document.body.appendChild(m);
+});
+socket.on('trip:safetyHelpSent', ()=> toast('GoFair has been alerted with your trip details. Stay on the line if you can call.'));
+
+// Shows pickup → destination on the map (used by drivers before accepting).
+let routePreviewLayer = null;
+function previewRouteOnMap(pickupLL, dropLL, quiet){
+  if (typeof map === 'undefined' || !map || !pickupLL) return;
+  if (routePreviewLayer) map.removeLayer(routePreviewLayer);
+  const parts = [L.marker(pickupLL, {icon:pinIcon('pickup','Pickup')})];
+  const hasDrop = dropLL && (dropLL[0] !== pickupLL[0] || dropLL[1] !== pickupLL[1]);
+  if (hasDrop){
+    parts.push(L.marker(dropLL, {icon:pinIcon('drop','Destination')}));
+    parts.push(L.polyline([pickupLL, dropLL], {color:'#2E7D6B', weight:4, dashArray:'6 8'}));
+  }
+  routePreviewLayer = L.layerGroup(parts).addTo(map);
+  if (hasDrop) map.fitBounds(L.latLngBounds([pickupLL, dropLL]), {padding:[60,60]});
+  else map.setView(pickupLL, 15);
+  if (!quiet){ window.scrollTo({top:0, behavior:'smooth'}); toast('Route shown on the map above'); }
+}
+
+function escapeHtml(s){ return String(s ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Turns a tapped map point into a readable place name, so drivers see
+// "Kira Road, Kamwokya" instead of "Dropped pin".
+async function placeNameFor(lat, lng){
+  try{
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=17&addressdetails=1`, { headers:{'Accept-Language':'en'} });
+    const d = await res.json();
+    const a = d.address || {};
+    const parts = [a.road || a.pedestrian || a.amenity || a.building, a.suburb || a.neighbourhood || a.village || a.quarter, a.city || a.town || a.county].filter(Boolean);
+    const uniq = parts.filter((p,i)=>parts.indexOf(p)===i);
+    return uniq.length ? uniq.slice(0,3).join(', ') : (d.display_name || '').split(',').slice(0,3).join(',');
+  }catch(e){ return null; }
+}
 
 let supportConfig = null;
 async function loadSupportConfig(){
@@ -1638,10 +1764,14 @@ function renderDriverRequests(){
     const activeThreadId = driverThreadByRequest[r.id];
     card.innerHTML = `
       <div class="req-top">
-        <div class="req-route">${r.pickupName} <span class="to">→ ${r.dropName}</span></div>
+        <div class="route-lines">
+          <div class="rl"><span class="dot p"></span><div><div class="lbl">Pickup</div>${escapeHtml(r.pickupName || 'Pinned location')}</div></div>
+          ${r.drop && (r.drop[0] !== r.pickup[0] || r.drop[1] !== r.pickup[1]) ? `<div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(r.dropName || 'Pinned location')}</div></div>` : ''}
+        </div>
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
-      <div class="req-dist">${r.km.toFixed(1)} km · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}</div>
+      <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}</div>
+      <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
         <button class="btn btn-outline" id="cnt-${r.id}">Counter-offer</button>
@@ -1655,6 +1785,7 @@ function renderDriverRequests(){
       });
     };
     card.querySelector(`#cnt-${r.id}`).onclick = ()=> card.querySelector(`#cntrow-${r.id}`).classList.remove('hidden');
+    card.querySelector(`#map-${r.id}`).onclick = ()=> previewRouteOnMap(r.pickup, r.drop);
     card.querySelector(`#cntrow-${r.id} button`).onclick = ()=>{
       const v = parseInt(card.querySelector(`#cntrow-${r.id} input`).value, 10);
       if (!v){ toast('Enter an amount'); return; }
