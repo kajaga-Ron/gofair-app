@@ -21,6 +21,7 @@ const COUNTRIES = {
     minWalletBalance: 5000,
     mapCenter: [0.3476, 32.5825], // Kampala
     documentLabels: { national_id: 'National ID', driving_license: 'Driving Permit / Licence' },
+    mobileMoney: ['momo', 'airtel'],
     rates: {
       motorcycle: { base: 1000, perKm: 700 },
       car: { base: 2000, perKm: 1300 },
@@ -56,6 +57,7 @@ const COUNTRIES = {
     // real data point: Lusaka taxi rides run roughly $2.70 (≈67 ZMW) for
     // 5km. Motorcycle kept proportional to car, since Zambia doesn't have
     // Uganda's well-documented boda-boda pricing to solve against directly.
+    mobileMoney: ['momo', 'airtel'],
     rates: {
       motorcycle: { base: 13, perKm: 5 }, // motorcycle-taxi culture isn't well documented in Zambia the way it is in Uganda — confirm riders/drivers actually want this option before real launch
       car: { base: 22, perKm: 9 },
@@ -89,6 +91,7 @@ const COUNTRIES = {
     // behavior) is stronger evidence than either published rate card,
     // and both sources agree the calculator figure may be skewed toward
     // a premium/airport-transfer tier rather than everyday local pricing.
+    mobileMoney: ['airtel'], // MTN does not operate in Malawi; TNM Mpamba is not integrated yet
     rates: {
       motorcycle: { base: 250, perKm: 60 },
       car: { base: 400, perKm: 100 },
@@ -113,6 +116,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'Omang (National ID)', driving_license: 'Driving Licence' },
     minWalletBalance: 50,
     mapCenter: [-24.6282, 25.9231], // Gaborone
+    mobileMoney: [], // Orange Money / MyZaka not integrated yet — card + manual top-up only
     rates: {
       motorcycle: { base: 8, perKm: 3 }, // motorcycle taxis are rare in Botswana — confirm drivers/riders actually want this option
       car: { base: 15, perKm: 6 },
@@ -140,6 +144,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National Identity Card', driving_license: 'Driving Licence' },
     minWalletBalance: 2,
     mapCenter: [-17.8292, 31.0522], // Harare
+    mobileMoney: [], // EcoCash not integrated yet — card + manual top-up only
     rates: {
       motorcycle: { base: 0.5, perKm: 0.3 },
       car: { base: 1, perKm: 0.6 },
@@ -163,6 +168,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence' },
     minWalletBalance: 2000,
     mapCenter: [-1.9441, 30.0619], // Kigali
+    mobileMoney: ['momo', 'airtel'],
     rates: {
       motorcycle: { base: 200, perKm: 120 },
       car: { base: 1000, perKm: 450 },
@@ -187,6 +193,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence (NTSA)' },
     minWalletBalance: 200,
     mapCenter: [-1.2921, 36.8219], // Nairobi
+    mobileMoney: ['mpesa', 'airtel'], // MTN does not operate in Kenya
     rates: {
       motorcycle: { base: 50, perKm: 20 },
       car: { base: 100, perKm: 35 },
@@ -214,6 +221,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card / Nationality Certificate', driving_license: 'Driving Licence' },
     minWalletBalance: 10000,
     mapCenter: [4.8594, 31.5713], // Juba
+    mobileMoney: ['momo'], // Airtel does not operate in South Sudan
     rates: {
       motorcycle: { base: 1500, perKm: 800 },
       car: { base: 15000, perKm: 4000 },
@@ -249,7 +257,8 @@ function publicCountryList() {
   return ACTIVE_COUNTRIES.map(code => ({
     code, name: COUNTRIES[code].name, currency: COUNTRIES[code].currency, flag: COUNTRIES[code].flag,
     mapCenter: COUNTRIES[code].mapCenter, documentLabels: COUNTRIES[code].documentLabels,
-    minWalletBalance: COUNTRIES[code].minWalletBalance
+    minWalletBalance: COUNTRIES[code].minWalletBalance,
+    mobileMoney: COUNTRIES[code].mobileMoney || []
   }));
 }
 // Includes countries that exist in config but aren't launched yet — used

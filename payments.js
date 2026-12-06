@@ -1,5 +1,6 @@
 /**
- * MTN MoMo + Airtel Money Collections integration ("Request to Pay").
+ * MTN MoMo + Airtel Money Collections integration ("Request to Pay"),
+ * plus Safaricom M-Pesa (Daraja STK Push) for Kenya.
  *
  * IMPORTANT — read before relying on this for real money:
  *
@@ -31,17 +32,26 @@
 
 const crypto = require('crypto');
 
+const config = require('./config');
+
 const MOMO_ENABLED = !!process.env.MOMO_SUBSCRIPTION_KEY;
 const AIRTEL_ENABLED = !!process.env.AIRTEL_CLIENT_ID;
+const MPESA_ENABLED = !!process.env.MPESA_CONSUMER_KEY;
 
 if (!MOMO_ENABLED) console.warn('⚠ MTN MoMo credentials not set — MoMo top-ups run in SIMULATION MODE (see payments.js).');
 if (!AIRTEL_ENABLED) console.warn('⚠ Airtel Money credentials not set — Airtel top-ups run in SIMULATION MODE (see payments.js).');
+if (!MPESA_ENABLED) console.warn('⚠ M-Pesa credentials not set — M-Pesa top-ups run in SIMULATION MODE (see payments.js).');
 
-function normalizeUgandaMsisdn(phone) {
+// Turns a local number (0712 345 678) or one already in international
+// form (+254 712 345 678) into the bare international form telcos expect
+// (254712345678), using the driver's own country's dialling code.
+function normalizeMsisdn(phone, countryCode) {
+  const prefix = config.getCountry(countryCode).dialPrefix || '256';
   let p = String(phone).replace(/[^\d]/g, '');
-  if (p.startsWith('0')) p = '256' + p.slice(1);
-  if (!p.startsWith('256')) p = '256' + p;
-  return p;
+  if (p.startsWith('00')) p = p.slice(2);
+  if (p.startsWith(prefix)) return p;
+  if (p.startsWith('0')) p = p.slice(1);
+  return prefix + p;
 }
 
 // ==================== MTN MoMo (Collections / Request to Pay) ====================
@@ -71,7 +81,7 @@ async function momoGetToken() {
 // externalId is OUR reference (the wallet ledger entry id) — the provider
 // echoes it back in status checks and webhook callbacks so we can match
 // the payment to the right driver/entry without ambiguity.
-async function momoRequestToPay({ amount, phoneNumber, externalId, payerMessage, payeeNote }) {
+async function momoRequestToPay({ amount, phoneNumber, externalId, payerMessage, payeeNote, country }) {
   if (!MOMO_ENABLED) return simulateProvider('momo', externalId);
 
   const providerReferenceId = crypto.randomUUID(); // MTN's own tracking id (X-Reference-Id), used for status polling
@@ -87,9 +97,9 @@ async function momoRequestToPay({ amount, phoneNumber, externalId, payerMessage,
     },
     body: JSON.stringify({
       amount: String(amount),
-      currency: process.env.MOMO_CURRENCY || 'UGX', // MTN's sandbox often only accepts EUR — switch per their current sandbox docs if testing there
+      currency: process.env.MOMO_CURRENCY || config.getCountry(country).currency, // MTN's sandbox often only accepts EUR — set MOMO_CURRENCY=EUR while testing there
       externalId,
-      payer: { partyIdType: 'MSISDN', partyId: normalizeUgandaMsisdn(phoneNumber) },
+      payer: { partyIdType: 'MSISDN', partyId: normalizeMsisdn(phoneNumber, country) },
       payerMessage: payerMessage || 'GoFair wallet top-up',
       payeeNote: payeeNote || 'Wallet top-up'
     })
@@ -144,22 +154,26 @@ async function airtelGetToken() {
 // `reference` is OUR ledger entry id, sent as both the payment reference
 // and the transaction id so Airtel's callback/status response echoes it
 // back for matching.
-async function airtelRequestToPay({ amount, phoneNumber, reference }) {
+async function airtelRequestToPay({ amount, phoneNumber, reference, country }) {
   if (!AIRTEL_ENABLED) return simulateProvider('airtel', reference);
 
   const token = await airtelGetToken();
+  const cc = config.isValidCountry(country) ? country : config.DEFAULT_COUNTRY;
+  const currency = config.getCountry(cc).currency;
+  // Airtel wants the number WITHOUT the country code in `msisdn`.
+  const msisdn = normalizeMsisdn(phoneNumber, cc).slice(String(config.getCountry(cc).dialPrefix).length);
   const res = await fetch(`${AIRTEL_BASE}/merchant/v1/payments/`, {
     method: 'POST',
     headers: {
       'Authorization': `Bearer ${token}`,
-      'X-Country': 'UG',
-      'X-Currency': 'UGX',
+      'X-Country': cc,
+      'X-Currency': currency,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
       reference,
-      subscriber: { country: 'UG', currency: 'UGX', msisdn: normalizeUgandaMsisdn(phoneNumber) },
-      transaction: { amount, country: 'UG', currency: 'UGX', id: reference }
+      subscriber: { country: cc, currency, msisdn },
+      transaction: { amount, country: cc, currency, id: reference }
     })
   });
   const data = await res.json().catch(() => ({}));
@@ -167,11 +181,11 @@ async function airtelRequestToPay({ amount, phoneNumber, reference }) {
   return { providerReferenceId: reference, provider: 'airtel', simulated: false, raw: data };
 }
 
-async function airtelGetStatus(reference) {
+async function airtelGetStatus(reference, country) {
   if (!AIRTEL_ENABLED) return simulateStatusCheck(reference);
   const token = await airtelGetToken();
   const res = await fetch(`${AIRTEL_BASE}/standard/v1/payments/${reference}`, {
-    headers: { 'Authorization': `Bearer ${token}`, 'X-Country': 'UG', 'X-Currency': 'UGX' }
+    headers: { 'Authorization': `Bearer ${token}`, 'X-Country': country || config.DEFAULT_COUNTRY, 'X-Currency': config.getCountry(country).currency }
   });
   if (!res.ok) throw new Error(`Airtel status check failed: ${res.status}`);
   const data = await res.json();
@@ -182,6 +196,114 @@ function mapAirtelStatus(s) {
   if (['TS', 'SUCCESS', 'SUCCESSFUL'].includes(s)) return 'SUCCESSFUL';
   if (['TF', 'FAILED'].includes(s)) return 'FAILED';
   return 'PENDING';
+}
+
+// ==================== Safaricom M-Pesa (Daraja STK Push) — Kenya ====================
+//
+// STK Push ("Lipa na M-Pesa Online") sends the driver a PIN prompt on
+// their phone, the same experience as MoMo/Airtel Request to Pay.
+// Credentials come from developer.safaricom.co.ke: create an app for the
+// consumer key/secret; the sandbox shortcode is 174379 and its passkey is
+// shown on the portal's test credentials page. Going live needs a real
+// Paybill or Till number from Safaricom (business KYC) and their "Go
+// Live" approval on the portal — budget real time for that step.
+//
+// Env vars:
+//   MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET
+//   MPESA_SHORTCODE       Paybill / Till number (174379 in sandbox)
+//   MPESA_PASSKEY         Lipa na M-Pesa Online passkey
+//   MPESA_ENVIRONMENT     'production' or anything else for sandbox
+//   MPESA_TRANSACTION_TYPE  'CustomerPayBillOnline' (Paybill, default) or 'CustomerBuyGoodsOnline' (Till)
+//   MPESA_TILL_NUMBER     only for Buy Goods, if the till differs from the store shortcode
+//   PUBLIC_BASE_URL       e.g. https://gofair-app.onrender.com — used to build the callback URL
+
+const MPESA_BASE = process.env.MPESA_ENVIRONMENT === 'production'
+  ? 'https://api.safaricom.co.ke'
+  : 'https://sandbox.safaricom.co.ke';
+
+let mpesaTokenCache = null;
+
+async function mpesaGetToken() {
+  if (mpesaTokenCache && mpesaTokenCache.expiresAt > Date.now()) return mpesaTokenCache.token;
+  const auth = Buffer.from(`${process.env.MPESA_CONSUMER_KEY}:${process.env.MPESA_CONSUMER_SECRET}`).toString('base64');
+  const res = await fetch(`${MPESA_BASE}/oauth/v1/generate?grant_type=client_credentials`, {
+    headers: { 'Authorization': `Basic ${auth}` }
+  });
+  if (!res.ok) throw new Error(`M-Pesa token request failed: ${res.status}`);
+  const data = await res.json();
+  mpesaTokenCache = { token: data.access_token, expiresAt: Date.now() + (Number(data.expires_in || 3599) - 60) * 1000 };
+  return mpesaTokenCache.token;
+}
+
+// Daraja wants the timestamp in Kenyan time, as YYYYMMDDHHmmss.
+function mpesaTimestamp() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).formatToParts(new Date()).reduce((o, p) => (o[p.type] = p.value, o), {});
+  return `${parts.year}${parts.month}${parts.day}${parts.hour === '24' ? '00' : parts.hour}${parts.minute}${parts.second}`;
+}
+function mpesaPassword(timestamp) {
+  return Buffer.from(`${process.env.MPESA_SHORTCODE}${process.env.MPESA_PASSKEY}${timestamp}`).toString('base64');
+}
+
+// `reference` is OUR ledger entry id. Safaricom returns its own
+// CheckoutRequestID, which is what status queries and the callback use.
+async function mpesaRequestToPay({ amount, phoneNumber, reference }) {
+  if (!MPESA_ENABLED) return simulateProvider('mpesa', reference);
+
+  const token = await mpesaGetToken();
+  const timestamp = mpesaTimestamp();
+  const msisdn = normalizeMsisdn(phoneNumber, 'KE');
+  const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+  const secret = process.env.WEBHOOK_SECRET ? `?token=${encodeURIComponent(process.env.WEBHOOK_SECRET)}` : '';
+  const transactionType = process.env.MPESA_TRANSACTION_TYPE || 'CustomerPayBillOnline';
+  const res = await fetch(`${MPESA_BASE}/mpesa/stkpush/v1/processrequest`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      BusinessShortCode: process.env.MPESA_SHORTCODE,
+      Password: mpesaPassword(timestamp),
+      Timestamp: timestamp,
+      TransactionType: transactionType,
+      Amount: Math.ceil(Number(amount)), // M-Pesa only takes whole shillings
+      PartyA: msisdn,
+      PartyB: transactionType === 'CustomerBuyGoodsOnline' ? (process.env.MPESA_TILL_NUMBER || process.env.MPESA_SHORTCODE) : process.env.MPESA_SHORTCODE,
+      PhoneNumber: msisdn,
+      CallBackURL: `${base}/webhooks/mpesa/callback${secret}`,
+      AccountReference: 'GoFair', // shown to the customer; max 12 characters
+      TransactionDesc: 'Wallet top-up'
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ResponseCode !== '0') {
+    throw new Error(`M-Pesa STK push failed: ${res.status} ${JSON.stringify(data)}`);
+  }
+  return { providerReferenceId: data.CheckoutRequestID, provider: 'mpesa', simulated: false, raw: data };
+}
+
+async function mpesaGetStatus(checkoutRequestId) {
+  if (!MPESA_ENABLED) return simulateStatusCheck(checkoutRequestId);
+  const token = await mpesaGetToken();
+  const timestamp = mpesaTimestamp();
+  const res = await fetch(`${MPESA_BASE}/mpesa/stkpushquery/v1/query`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      BusinessShortCode: process.env.MPESA_SHORTCODE,
+      Password: mpesaPassword(timestamp),
+      Timestamp: timestamp,
+      CheckoutRequestID: checkoutRequestId
+    })
+  });
+  const data = await res.json().catch(() => ({}));
+  // While the customer hasn't answered the prompt yet, Daraja replies
+  // with an error ("The transaction is being processed") — that's PENDING.
+  if (data.ResultCode === undefined) return { status: 'PENDING', raw: data };
+  return { status: mapMpesaResultCode(data.ResultCode), raw: data };
+}
+function mapMpesaResultCode(code) {
+  return String(code) === '0' ? 'SUCCESSFUL' : 'FAILED'; // 1032 = cancelled, 1037 = no response, 2001 = wrong PIN, 1 = insufficient funds
 }
 
 // ==================== Simulation mode ====================
@@ -270,7 +392,7 @@ async function flwVerifyByTxRef(txRef) {
 // rider pays a fare by card, so the driver still gets paid the way
 // they're used to (their own mobile money), just with the commission
 // already deducted before it's sent rather than taken from their wallet.
-async function flwPayoutToMobileMoney({ amount, currency, phoneNumber, reference, narration }) {
+async function flwPayoutToMobileMoney({ amount, currency, phoneNumber, reference, narration, country }) {
   if (!FLW_ENABLED) return simulateFlwPayout(reference);
 
   const res = await fetch(`${FLW_BASE}/transfers`, {
@@ -281,7 +403,7 @@ async function flwPayoutToMobileMoney({ amount, currency, phoneNumber, reference
     },
     body: JSON.stringify({
       account_bank: 'MPS', // Flutterwave's mobile-money-as-bank code for Uganda; varies by country — verify in their current docs before going live elsewhere
-      account_number: normalizeUgandaMsisdn(phoneNumber),
+      account_number: normalizeMsisdn(phoneNumber, country),
       amount,
       currency,
       reference,
@@ -312,8 +434,10 @@ function simulateFlwPayout(reference) {
   return Promise.resolve({ transferId: `sim_${reference}`, simulated: true });
 }
 module.exports = {
-  MOMO_ENABLED, AIRTEL_ENABLED, FLW_ENABLED,
+  MOMO_ENABLED, AIRTEL_ENABLED, MPESA_ENABLED, FLW_ENABLED,
+  normalizeMsisdn,
   momoRequestToPay, momoGetStatus,
   airtelRequestToPay, airtelGetStatus,
+  mpesaRequestToPay, mpesaGetStatus, mapMpesaResultCode,
   flwInitiatePayment, flwVerifyByTxRef, flwPayoutToMobileMoney
 };

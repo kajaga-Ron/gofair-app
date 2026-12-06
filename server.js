@@ -69,9 +69,9 @@ app.get('/api/driver/shop/listings', requireDriver, async (req, res) => {
 });
 
 app.post('/api/driver/shop/listings', requireDriver, async (req, res) => {
-  const { name, price, unit, unitCustomText, photo } = req.body || {};
+  const { name, price, unit, unitCustomText, photo, photos } = req.body || {};
   const currency = config.getCountry(req.driver.country).currency;
-  const result = await shops.createListing(req.driver.id, { name, price: Number(price), unit, unitCustomText, currency, photo });
+  const result = await shops.createListing(req.driver.id, { name, price: Number(price), unit, unitCustomText, currency, photo, photos });
   if (result.error) return res.status(400).json({ error: result.error });
   res.json({ listing: (await shops.listListingsForDriver(req.driver.id)).find(l => l.id === result.id) });
 });
@@ -80,6 +80,12 @@ app.patch('/api/driver/shop/listings/:id', requireDriver, async (req, res) => {
   const ok = await shops.setListingActive(req.params.id, req.driver.id, !!req.body?.active);
   if (!ok) return res.status(404).json({ error: 'Listing not found' });
   res.json({ ok: true });
+});
+
+app.put('/api/driver/shop/listings/:id/photos', requireDriver, async (req, res) => {
+  const result = await shops.setListingPhotos(req.params.id, req.driver.id, req.body?.photos);
+  if (result.error) return res.status(result.error === 'Listing not found' ? 404 : 400).json({ error: result.error });
+  res.json({ listing: (await shops.listListingsForDriver(req.driver.id)).find(l => l.id === req.params.id) });
 });
 
 app.delete('/api/driver/shop/listings/:id', requireDriver, async (req, res) => {
@@ -311,7 +317,11 @@ app.post('/api/driver/wallet/withdraw', requireDriver, async (req, res) => {
 // money) or opens a Flutterwave card checkout.
 app.post('/api/driver/wallet/topup/initiate', requireDriver, async (req, res) => {
   const { provider, amount } = req.body || {};
-  if (!['momo', 'airtel', 'card'].includes(provider)) return res.status(400).json({ error: 'Choose momo, airtel, or card.' });
+  if (!['momo', 'airtel', 'mpesa', 'card'].includes(provider)) return res.status(400).json({ error: 'Choose momo, airtel, mpesa, or card.' });
+  const supported = config.getCountry(req.driver.country).mobileMoney || [];
+  if (provider !== 'card' && !supported.includes(provider)) {
+    return res.status(400).json({ error: 'That mobile money service is not available in your country yet.' });
+  }
   const amt = Number(amount);
   if (!amt || amt <= 0) return res.status(400).json({ error: 'Enter a valid amount.' });
 
@@ -323,9 +333,11 @@ app.post('/api/driver/wallet/topup/initiate', requireDriver, async (req, res) =>
   try {
     let result;
     if (provider === 'momo') {
-      result = await payments.momoRequestToPay({ amount: amt, phoneNumber: req.driver.phone, externalId: entry.id });
+      result = await payments.momoRequestToPay({ amount: amt, phoneNumber: req.driver.phone, externalId: entry.id, country: req.driver.country });
     } else if (provider === 'airtel') {
-      result = await payments.airtelRequestToPay({ amount: amt, phoneNumber: req.driver.phone, reference: entry.id });
+      result = await payments.airtelRequestToPay({ amount: amt, phoneNumber: req.driver.phone, reference: entry.id, country: req.driver.country });
+    } else if (provider === 'mpesa') {
+      result = await payments.mpesaRequestToPay({ amount: amt, phoneNumber: req.driver.phone, reference: entry.id });
     } else {
       result = await payments.flwInitiatePayment({
         amount: amt, currency, txRef: entry.id,
@@ -353,7 +365,8 @@ app.get('/api/driver/wallet/topup/:entryId/status', requireDriver, async (req, r
   try {
     let check;
     if (entry.provider === 'momo') check = await payments.momoGetStatus(entry.providerReferenceId);
-    else if (entry.provider === 'airtel') check = await payments.airtelGetStatus(entry.providerReferenceId);
+    else if (entry.provider === 'airtel') check = await payments.airtelGetStatus(entry.providerReferenceId, req.driver.country);
+    else if (entry.provider === 'mpesa') check = await payments.mpesaGetStatus(entry.providerReferenceId);
     else check = await payments.flwVerifyByTxRef(entry.providerReferenceId);
 
     if (check.status === 'SUCCESSFUL') {
@@ -405,6 +418,21 @@ app.post('/webhooks/airtel/callback', async (req, res) => {
   const result = await drivers.decideTopup(found.driverId, found.entry.id, status === 'SUCCESSFUL', txn.message);
   if (!result.error) await broadcastWalletUpdate(found.driverId, result.driver);
   res.status(200).end();
+});
+
+// Safaricom posts the STK Push result here. Register nothing on the
+// portal: the URL is sent with each request (built from PUBLIC_BASE_URL).
+// Safaricom expects a ResultCode 0 acknowledgement either way.
+app.post('/webhooks/mpesa/callback', async (req, res) => {
+  if (!verifyWebhookSecret(req, res)) return;
+  const cb = req.body?.Body?.stkCallback || {};
+  const found = cb.CheckoutRequestID ? await drivers.findTopupByProviderRefGlobal(cb.CheckoutRequestID) : null;
+  if (found && found.entry.status === 'processing') {
+    const ok = payments.mapMpesaResultCode(cb.ResultCode) === 'SUCCESSFUL';
+    const result = await drivers.decideTopup(found.driverId, found.entry.id, ok, ok ? undefined : cb.ResultDesc);
+    if (!result.error) await broadcastWalletUpdate(found.driverId, result.driver);
+  }
+  res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
 });
 
 // ---------------- Rider pays fare by card (Visa/Mastercard via Flutterwave) ----------------
@@ -466,7 +494,7 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
     try {
       const payout = await payments.flwPayoutToMobileMoney({
         amount: payment.payout_amount, currency: payment.currency,
-        phoneNumber: driver.phone, reference: `${payment.id}_payout`,
+        phoneNumber: driver.phone, country: driver.country, reference: `${payment.id}_payout`,
         narration: 'GoFair trip payout'
       });
       await drivers.updateCardFarePayment(payment.id, { status: 'completed', transfer_ref: payout.transferId });

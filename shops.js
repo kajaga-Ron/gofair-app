@@ -6,6 +6,21 @@ function nextId() {
 }
 
 const VALID_UNITS = ['kg', 'meter', 'piece', 'liter', 'dozen', 'other'];
+const MAX_PHOTOS = 4;
+const MAX_PHOTO_CHARS = 1500000; // ~1.1 MB per image; the app shrinks photos to ~150 KB before sending
+
+// Accepts either the new `photos` array or the old single `photo`, and
+// returns a clean array, or { error }.
+function cleanPhotos(photos, photo) {
+  let list = Array.isArray(photos) ? photos : (photo ? [photo] : []);
+  list = list.filter(Boolean);
+  if (list.length > MAX_PHOTOS) return { error: `You can add up to ${MAX_PHOTOS} photos per item` };
+  for (const p of list) {
+    if (typeof p !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p)) return { error: 'Invalid photo data' };
+    if (p.length > MAX_PHOTO_CHARS) return { error: 'One of the photos is too large — please retake it' };
+  }
+  return { list };
+}
 
 // A simple, transparent keyword match — not AI, just a sensible
 // starting guess based on common goods. The seller can always override
@@ -27,20 +42,33 @@ function suggestUnit(itemName) {
   return null; // no confident guess — seller picks freely, including 'other'
 }
 
-async function createListing(driverId, { name, price, unit, unitCustomText, currency, photo }) {
+async function createListing(driverId, { name, price, unit, unitCustomText, currency, photo, photos }) {
   if (!name || !name.trim()) return { error: 'Enter what you\'re selling' };
   if (!price || price <= 0) return { error: 'Enter a valid price' };
   if (!VALID_UNITS.includes(unit)) return { error: 'Choose a valid unit' };
   if (unit === 'other' && (!unitCustomText || !unitCustomText.trim())) return { error: 'Describe the unit (e.g. "per sack", "per bundle")' };
-  if (photo && !/^data:([^;]+);base64,(.+)$/.test(photo)) return { error: 'Invalid photo data' };
+  const cleaned = cleanPhotos(photos, photo);
+  if (cleaned.error) return cleaned;
 
   const id = nextId();
   await pool.query(
-    `INSERT INTO shop_listings (id, driver_id, name, photo_data, price, unit, unit_custom_text, currency, active, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,TRUE,$9)`,
-    [id, driverId, name.trim(), photo || null, price, unit, unit === 'other' ? unitCustomText.trim() : null, currency, Date.now()]
+    `INSERT INTO shop_listings (id, driver_id, name, photo_data, photos_data, price, unit, unit_custom_text, currency, active, created_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,TRUE,$10)`,
+    [id, driverId, name.trim(), cleaned.list[0] || null, JSON.stringify(cleaned.list), price, unit, unit === 'other' ? unitCustomText.trim() : null, currency, Date.now()]
   );
   return { id };
+}
+
+// Replaces an item's photos (add, remove or reorder) without touching
+// anything else about the listing.
+async function setListingPhotos(id, driverId, photos) {
+  const cleaned = cleanPhotos(photos);
+  if (cleaned.error) return cleaned;
+  const { rowCount } = await pool.query(
+    'UPDATE shop_listings SET photo_data = $1, photos_data = $2 WHERE id = $3 AND driver_id = $4',
+    [cleaned.list[0] || null, JSON.stringify(cleaned.list), id, driverId]
+  );
+  return rowCount > 0 ? { ok: true } : { error: 'Listing not found' };
 }
 
 async function listListingsForDriver(driverId) {
@@ -85,9 +113,10 @@ async function deleteListing(id, driverId) {
 function rowToListing(r) {
   return {
     id: r.id, driverId: r.driver_id, name: r.name, photo: r.photo_data,
+    photos: Array.isArray(r.photos_data) && r.photos_data.length ? r.photos_data : (r.photo_data ? [r.photo_data] : []),
     price: Number(r.price), unit: r.unit, unitCustomText: r.unit_custom_text,
     currency: r.currency, active: r.active, createdAt: Number(r.created_at)
   };
 }
 
-module.exports = { suggestUnit, createListing, listListingsForDriver, browseListings, getListing, setListingActive, deleteListing, VALID_UNITS };
+module.exports = { MAX_PHOTOS, setListingPhotos, suggestUnit, createListing, listListingsForDriver, browseListings, getListing, setListingActive, deleteListing, VALID_UNITS };

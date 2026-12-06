@@ -57,6 +57,20 @@
   .listing-name{font-weight:700;font-size:14.5px;}
   .listing-shop{font-size:12.5px;color:var(--ink-soft);}
   .listing-price{font-weight:700;color:var(--amber-deep);white-space:nowrap;}
+  .photo-count{position:absolute;right:3px;bottom:3px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;font-weight:700;border-radius:6px;padding:1px 5px;}
+  .listing-photo-wrap{position:relative;flex-shrink:0;}
+  .photo-actions{display:flex;gap:8px;margin-bottom:8px;}
+  .photo-actions label{flex:1;margin:0;text-align:center;cursor:pointer;}
+  .photo-strip{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+  .photo-thumb{position:relative;width:64px;height:64px;}
+  .photo-thumb img{width:64px;height:64px;border-radius:10px;object-fit:cover;display:block;}
+  .photo-thumb button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:var(--ink,#222);color:#fff;font-size:13px;line-height:22px;padding:0;cursor:pointer;}
+  .photo-viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;}
+  .photo-viewer img{max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;}
+  .photo-viewer .pv-title{color:#fff;font-weight:700;margin:12px 0 4px;text-align:center;}
+  .photo-viewer .pv-dots{color:#ccc;font-size:13px;margin-bottom:12px;}
+  .photo-viewer .pv-row{display:flex;gap:10px;width:100%;max-width:420px;}
+  .photo-viewer .pv-row .btn{margin-top:0;}
   .vtype-btn{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px;font-size:13.5px;font-weight:700;color:var(--ink-soft);cursor:pointer;font-family:inherit;}
   .vtype-btn.active{border-color:var(--asphalt);background:var(--asphalt);color:var(--paper);}
   .fare-input-wrap{flex:1;display:flex;align-items:center;gap:6px;border:1.5px solid var(--asphalt);border-radius:12px;padding:10px 14px;background:#fff;}
@@ -419,6 +433,7 @@
         <div class="provider-row">
           <button class="btn btn-primary" id="btnTopupMomo" style="margin-top:0;">Pay with MTN MoMo</button>
           <button class="btn btn-primary" id="btnTopupAirtel" style="margin-top:0;background:var(--rust);">Pay with Airtel Money</button>
+          <button class="btn btn-primary hidden" id="btnTopupMpesa" style="margin-top:0;background:#3BA935;">Pay with M-Pesa</button>
         </div>
         <div class="provider-row">
           <button class="btn btn-primary" id="btnTopupCard" style="margin-top:0;background:var(--asphalt);">Pay with Visa / Mastercard</button>
@@ -451,6 +466,8 @@
         <h2 style="margin-top:18px;">My shop listings</h2>
         <p class="sub">Add what you're selling — customers browse these and order directly.</p>
         <div id="shopListingsList"></div>
+        <input type="file" id="shopEditCamera" accept="image/*" capture="environment" class="hidden">
+        <input type="file" id="shopEditGallery" accept="image/*" multiple class="hidden">
         <div id="shopAddForm">
           <div class="field-stack" style="margin-bottom:10px;">
             <div class="field"><input id="shopItemName" placeholder="What are you selling? (e.g. Rice, Fabric)"></div>
@@ -462,12 +479,18 @@
           <div id="shopUnitCustomWrap" class="hidden field-stack" style="margin-bottom:10px;">
             <div class="field"><input id="shopUnitCustomText" placeholder="Describe the unit (e.g. per bundle, per sack)"></div>
           </div>
-          <div class="field-stack" style="margin-bottom:10px;">
-            <label class="doctype-box" style="display:block;text-align:center;cursor:pointer;">
+          <p class="sub" style="margin-bottom:6px;" id="shopPhotoLabel">Photos of the item (up to 4) — clear photos sell faster.</p>
+          <div class="photo-actions">
+            <label class="doctype-box">
               <input type="file" id="shopItemPhoto" accept="image/*" capture="environment" class="hidden">
-              <span id="shopPhotoLabel">📷 Add a photo</span>
+              📷 Take photo
+            </label>
+            <label class="doctype-box">
+              <input type="file" id="shopItemGallery" accept="image/*" multiple class="hidden">
+              🖼️ From gallery
             </label>
           </div>
+          <div class="photo-strip" id="shopPhotoStrip"></div>
           <button class="btn btn-primary" id="btnAddListing">Add listing</button>
         </div>
       </div>
@@ -810,7 +833,7 @@ async function loadMarketListings(){
     if (!data.listings.length){ grid.innerHTML = '<p class="sub">No shops have listed anything here yet.</p>'; return; }
     grid.innerHTML = data.listings.map(l => `
       <div class="listing-card" data-id="${l.id}">
-        ${l.photo ? `<img class="listing-photo" src="${l.photo}">` : `<div class="listing-photo"></div>`}
+        ${listingThumb(l)}
         <div class="listing-info">
           <div class="listing-name">${l.name}</div>
           <div class="listing-shop">${l.shopName}</div>
@@ -820,7 +843,10 @@ async function loadMarketListings(){
     `).join('');
     grid.querySelectorAll('.listing-card').forEach(card=>{
       const listing = data.listings.find(l=>l.id===card.dataset.id);
-      card.onclick = ()=> orderMarketListing(listing);
+      // Tapping an item with photos opens them first, with an "Order this" button.
+      card.onclick = ()=> (listing.photos && listing.photos.length)
+        ? openPhotoViewer(listing.photos, `${listing.name} — ${listing.shopName}`, ()=> orderMarketListing(listing))
+        : orderMarketListing(listing);
     });
   }catch(e){ grid.innerHTML = '<p class="sub">Could not load shops right now.</p>'; }
 }
@@ -1375,7 +1401,82 @@ socket.on('ride:removed', ({requestId})=>{ delete driverRequests[requestId]; del
 
 /* ---------------- Shop (Market) management ---------------- */
 const UNIT_LABELS = { kg: 'Kg', meter: 'Meters', piece: 'Piece', liter: 'Liters', dozen: 'Dozen', other: 'Other' };
-let shopPhotoData = null;
+const MAX_SHOP_PHOTOS = 4;
+let shopPhotos = []; // photos for the item being added, already shrunk
+
+// Phone cameras produce 3-8 MB photos. Shrinking each one to ~1024px
+// JPEG (~100-200 KB) keeps listings fast to load on mobile data and
+// avoids filling the database. Also fixes sideways phone photos.
+async function shrinkPhoto(file, maxSide = 1024, quality = 0.78){
+  let bitmap;
+  try{ bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch(e){
+    const url = URL.createObjectURL(file);
+    bitmap = await new Promise((res, rej)=>{ const img = new Image(); img.onload = ()=>res(img); img.onerror = rej; img.src = url; });
+  }
+  const w = bitmap.width, h = bitmap.height;
+  const scale = Math.min(1, maxSide / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', quality);
+}
+
+async function addPhotoFiles(files, targetList){
+  const room = MAX_SHOP_PHOTOS - targetList.length;
+  if (room <= 0){ toast(`Up to ${MAX_SHOP_PHOTOS} photos per item`); return targetList; }
+  const picked = Array.from(files || []).filter(f=>f.type.startsWith('image/')).slice(0, room);
+  if (files && files.length > room) toast(`Only ${MAX_SHOP_PHOTOS} photos per item — extra ones skipped`);
+  for (const f of picked){
+    try{ targetList.push(await shrinkPhoto(f)); }
+    catch(e){ toast('Could not read one of the photos'); }
+  }
+  return targetList;
+}
+
+function renderShopPhotoStrip(){
+  const strip = document.getElementById('shopPhotoStrip');
+  strip.innerHTML = shopPhotos.map((p,i)=>`<div class="photo-thumb"><img src="${p}" alt="Item photo ${i+1}"><button type="button" data-remove="${i}" aria-label="Remove photo">×</button></div>`).join('');
+  strip.querySelectorAll('[data-remove]').forEach(b=> b.onclick = ()=>{ shopPhotos.splice(Number(b.dataset.remove),1); renderShopPhotoStrip(); });
+  document.getElementById('shopPhotoLabel').textContent = shopPhotos.length
+    ? `${shopPhotos.length} of ${MAX_SHOP_PHOTOS} photos added — tap × to remove one.`
+    : 'Photos of the item (up to 4) — clear photos sell faster.';
+}
+
+// Full-screen photo viewer, used by both buyers and sellers.
+function openPhotoViewer(photos, title, onOrder){
+  if (!photos || !photos.length){ if (onOrder) onOrder(); return; }
+  let idx = 0;
+  const v = document.createElement('div');
+  v.className = 'photo-viewer';
+  v.innerHTML = `<img alt=""><div class="pv-title"></div><div class="pv-dots"></div>
+    <div class="pv-row">
+      ${photos.length > 1 ? '<button class="btn btn-outline" data-pv="prev" style="background:#fff;">‹</button>' : ''}
+      ${onOrder ? '<button class="btn btn-primary" data-pv="order">Order this</button>' : ''}
+      <button class="btn btn-outline" data-pv="close" style="background:#fff;">Close</button>
+      ${photos.length > 1 ? '<button class="btn btn-outline" data-pv="next" style="background:#fff;">›</button>' : ''}
+    </div>`;
+  const show = ()=>{
+    v.querySelector('img').src = photos[idx];
+    v.querySelector('.pv-title').textContent = title || '';
+    v.querySelector('.pv-dots').textContent = photos.length > 1 ? `Photo ${idx+1} of ${photos.length}` : '';
+  };
+  v.onclick = (e)=>{
+    const a = e.target.dataset.pv;
+    if (a === 'prev'){ idx = (idx - 1 + photos.length) % photos.length; show(); }
+    else if (a === 'next'){ idx = (idx + 1) % photos.length; show(); }
+    else if (a === 'close' || e.target === v){ v.remove(); }
+    else if (a === 'order'){ v.remove(); onOrder(); }
+  };
+  show();
+  document.body.appendChild(v);
+}
+
+function listingThumb(l){
+  const photos = l.photos && l.photos.length ? l.photos : (l.photo ? [l.photo] : []);
+  if (!photos.length) return `<div class="listing-photo"></div>`;
+  return `<div class="listing-photo-wrap"><img class="listing-photo" src="${photos[0]}" alt="">${photos.length > 1 ? `<span class="photo-count">${photos.length}</span>` : ''}</div>`;
+}
 
 function buildShopUnitToggle(selected){
   const toggle = document.getElementById('shopUnitToggle');
@@ -1408,11 +1509,35 @@ document.getElementById('shopItemName').addEventListener('input', (e)=>{
   }, 500);
 });
 
-document.getElementById('shopItemPhoto').addEventListener('change', async (e)=>{
-  const file = e.target.files[0];
-  if (!file) return;
-  shopPhotoData = await fileToBase64(file);
-  document.getElementById('shopPhotoLabel').textContent = '📷 Photo added ✓';
+['shopItemPhoto','shopItemGallery'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', async (e)=>{
+    await addPhotoFiles(e.target.files, shopPhotos);
+    e.target.value = ''; // so the same photo can be picked again after removing it
+    renderShopPhotoStrip();
+  });
+});
+
+// Adding or removing photos on an item that's already listed.
+let shopEditTarget = null; // { id, photos }
+async function saveListingPhotos(id, photos){
+  const res = await fetch(`/api/driver/shop/listings/${id}/photos`, {
+    method:'PUT', headers:{'Content-Type':'application/json', Authorization:`Bearer ${driverToken}`},
+    body: JSON.stringify({ photos })
+  });
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok){ toast(data.error || 'Could not save photos'); return false; }
+  toast('Photos updated');
+  loadMyShopListings();
+  return true;
+}
+['shopEditCamera','shopEditGallery'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', async (e)=>{
+    if (!shopEditTarget) return;
+    const photos = await addPhotoFiles(e.target.files, [...shopEditTarget.photos]);
+    e.target.value = '';
+    await saveListingPhotos(shopEditTarget.id, photos);
+    shopEditTarget = null;
+  });
 });
 
 document.getElementById('btnAddListing').onclick = async ()=>{
@@ -1428,7 +1553,7 @@ document.getElementById('btnAddListing').onclick = async ()=>{
   try{
     const res = await fetch('/api/driver/shop/listings', {
       method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${driverToken}`},
-      body: JSON.stringify({ name, price, unit, unitCustomText, photo: shopPhotoData })
+      body: JSON.stringify({ name, price, unit, unitCustomText, photos: shopPhotos })
     });
     const data = await res.json();
     if (!res.ok){ toast(data.error || 'Could not add listing'); return; }
@@ -1436,9 +1561,8 @@ document.getElementById('btnAddListing').onclick = async ()=>{
     document.getElementById('shopItemName').value = '';
     document.getElementById('shopItemPrice').value = '';
     document.getElementById('shopUnitCustomText').value = '';
-    document.getElementById('shopPhotoLabel').textContent = '📷 Add a photo';
-    document.getElementById('shopItemPhoto').value = '';
-    shopPhotoData = null;
+    shopPhotos = [];
+    renderShopPhotoStrip();
     buildShopUnitToggle('kg');
     loadMyShopListings();
   }catch(e){ toast('Something went wrong — try again'); }
@@ -1452,16 +1576,37 @@ async function loadMyShopListings(){
     const data = await res.json();
     if (!data.listings.length){ list.innerHTML = '<p class="sub">No listings yet — add your first item below.</p>'; return; }
     list.innerHTML = data.listings.map(l => `
-      <div class="listing-card" style="cursor:default;${l.active?'':'opacity:0.5;'}">
-        ${l.photo ? `<img class="listing-photo" src="${l.photo}">` : `<div class="listing-photo"></div>`}
+      <div class="listing-card" style="cursor:default;flex-wrap:wrap;${l.active?'':'opacity:0.5;'}">
+        <span data-view="${l.id}" style="cursor:pointer;">${listingThumb(l)}</span>
         <div class="listing-info">
           <div class="listing-name">${l.name}${l.active?'':' (hidden)'}</div>
           <div class="listing-shop">${l.currency} ${fmtUGX(l.price)} per ${l.unit==='other'?l.unitCustomText:l.unit}</div>
+          <div class="listing-shop" style="margin-top:4px;">
+            <a href="#" data-addcam="${l.id}">📷 Add photo</a> · <a href="#" data-addgal="${l.id}">🖼️ Gallery</a>${(l.photos||[]).length ? ` · <a href="#" data-clearphotos="${l.id}">Remove photos</a>` : ''}
+          </div>
         </div>
         <button class="btn btn-outline" style="margin-top:0;width:auto;padding:6px 10px;font-size:12px;" data-toggle="${l.id}" data-active="${l.active}">${l.active?'Hide':'Show'}</button>
         <button class="btn btn-danger" style="margin-top:0;width:auto;padding:6px 10px;font-size:12px;" data-delete="${l.id}">Delete</button>
       </div>
     `).join('');
+    const byId = Object.fromEntries(data.listings.map(l=>[l.id,l]));
+    const startEdit = (id, inputId)=>(e)=>{
+      e.preventDefault();
+      const l = byId[id];
+      if ((l.photos||[]).length >= MAX_SHOP_PHOTOS){ toast(`Up to ${MAX_SHOP_PHOTOS} photos per item — remove some first`); return; }
+      shopEditTarget = { id, photos: l.photos || [] };
+      document.getElementById(inputId).click();
+    };
+    list.querySelectorAll('[data-addcam]').forEach(a=> a.onclick = startEdit(a.dataset.addcam, 'shopEditCamera'));
+    list.querySelectorAll('[data-addgal]').forEach(a=> a.onclick = startEdit(a.dataset.addgal, 'shopEditGallery'));
+    list.querySelectorAll('[data-clearphotos]').forEach(a=> a.onclick = (e)=>{
+      e.preventDefault();
+      if (confirm('Remove all photos from this item?')) saveListingPhotos(a.dataset.clearphotos, []);
+    });
+    list.querySelectorAll('[data-view]').forEach(el=> el.onclick = ()=>{
+      const l = byId[el.dataset.view];
+      if ((l.photos||[]).length) openPhotoViewer(l.photos, l.name);
+    });
     list.querySelectorAll('[data-toggle]').forEach(btn=>{
       btn.onclick = async ()=>{
         await fetch(`/api/driver/shop/listings/${btn.dataset.toggle}`, {
@@ -1682,6 +1827,7 @@ function setCurrentCurrency(code){
 
 function renderWallet(wallet){
   currentCommissionRate = wallet.commissionRate;
+  applyMobileMoneyButtons(wallet.mobileMoney);
   if (wallet.currency) setCurrentCurrency(wallet.currency); // authoritative for THIS driver's own account, regardless of any rider-side state left over in the same session
   document.getElementById('walletAmount').textContent = `${currentCurrency} ${fmtUGX(wallet.walletBalance)}`;
   const banner = document.getElementById('walletLowBanner');
@@ -1761,7 +1907,7 @@ document.getElementById('btnShowManualTopup').onclick = async ()=>{
     const rows = [];
     if (data.momoNumber) rows.push(`<div class="num-row"><span>MTN MoMo${data.momoName ? ' — '+data.momoName : ''}</span><span>${data.momoNumber}</span></div>`);
     if (data.airtelNumber) rows.push(`<div class="num-row"><span>Airtel Money${data.airtelName ? ' — '+data.airtelName : ''}</span><span>${data.airtelNumber}</span></div>`);
-    document.getElementById('sendToNumbers').innerHTML = rows.length ? rows.join('') : 'No manual top-up number has been set up yet — ask your admin, or use the automatic MTN MoMo / Airtel Money buttons above instead.';
+    document.getElementById('sendToNumbers').innerHTML = rows.length ? rows.join('') : 'No manual top-up number has been set up yet — ask your admin, or use the automatic mobile money buttons above instead.';
     topupNumbersLoaded = true;
   }catch(e){
     document.getElementById('sendToNumbers').textContent = 'Could not load — ask your admin for the number.';
@@ -1787,6 +1933,16 @@ async function startProviderTopup(provider){
 }
 document.getElementById('btnTopupMomo').onclick = ()=> startProviderTopup('momo');
 document.getElementById('btnTopupAirtel').onclick = ()=> startProviderTopup('airtel');
+document.getElementById('btnTopupMpesa').onclick = ()=> startProviderTopup('mpesa');
+
+// Only show the mobile money services that actually operate in the
+// driver's country (e.g. M-Pesa + Airtel in Kenya, MTN only in South Sudan).
+function applyMobileMoneyButtons(services){
+  if (!Array.isArray(services)) return;
+  [['momo','btnTopupMomo'],['airtel','btnTopupAirtel'],['mpesa','btnTopupMpesa']].forEach(([code,id])=>{
+    document.getElementById(id).classList.toggle('hidden', !services.includes(code));
+  });
+}
 document.getElementById('btnTopupCard').onclick = ()=> startProviderTopup('card');
 
 function resetTopupUI(){

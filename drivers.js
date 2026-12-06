@@ -324,6 +324,7 @@ async function walletView(driver) {
     walletBalance: driver.walletBalance || 0,
     minBalance: minDepositFor(driver),
     currency: country.currency,
+    mobileMoney: country.mobileMoney || [],
     commissionRate: ratings.applyRewardDiscount(baseRate, ratingSummary),
     baseCommissionRate: baseRate,
     rewardEligible,
@@ -411,7 +412,7 @@ async function requestWithdrawal(driverId, amount) {
   const country = config.getCountry(driver.country);
   try {
     const payout = await payments.flwPayoutToMobileMoney({
-      amount, currency: country.currency, phoneNumber: driver.phone,
+      amount, currency: country.currency, phoneNumber: driver.phone, country: driver.country,
       reference: `${entryId}_withdrawal`, narration: 'GoFair wallet withdrawal'
     });
     await pool.query(`UPDATE ledger_entries SET status = 'confirmed', momo_ref = $1 WHERE id = $2`, [payout.transferId, entryId]);
@@ -501,6 +502,14 @@ async function getTopupEntry(driverId, entryId) {
     [entryId, driverId]
   );
   return rows[0] ? rowToLedgerEntry(rows[0]) : null;
+}
+
+// M-Pesa callbacks identify a payment only by Safaricom's own
+// CheckoutRequestID, stored as provider_reference_id at initiation.
+async function findTopupByProviderRefGlobal(providerReferenceId) {
+  const { rows } = await pool.query(`SELECT * FROM ledger_entries WHERE provider_reference_id = $1 AND type = 'topup'`, [providerReferenceId]);
+  if (!rows[0]) return null;
+  return { driverId: rows[0].driver_id, entry: rowToLedgerEntry(rows[0]) };
 }
 
 async function findTopupByEntryIdGlobal(entryId) {
@@ -603,7 +612,7 @@ module.exports = {
   signDriverToken, verifyDriverToken, signAdminToken, verifyAdminToken,
   listByStatus, setStatus, findById, getDocumentDiskPath,
   walletView, hasSufficientBalance, requestTopup, requestWithdrawal, updateFixedRate, getEffectiveCommissionRate, listPendingTopups, decideTopup, deductCommission,
-  createProviderTopup, attachProviderReference, getTopupEntry, findTopupByEntryIdGlobal,
+  createProviderTopup, attachProviderReference, getTopupEntry, findTopupByEntryIdGlobal, findTopupByProviderRefGlobal,
   createCardFarePayment, getCardFarePayment, updateCardFarePayment, listCardFarePayments,
   createSupportReport, listSupportReports, resolveSupportReport,
   addOffering, getOfferings, getAllOfferings, getEffectiveFixedRate,

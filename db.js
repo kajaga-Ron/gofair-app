@@ -134,6 +134,9 @@ async function initSchema() {
       created_at    BIGINT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_shop_listings_driver ON shop_listings(driver_id);
+    -- Up to 4 photos per item (JSON array of data URLs). photo_data keeps
+    -- the first one, so older code paths and old listings keep working.
+    ALTER TABLE shop_listings ADD COLUMN IF NOT EXISTS photos_data JSONB;
 
     CREATE TABLE IF NOT EXISTS driver_offerings (
       id           TEXT PRIMARY KEY,
