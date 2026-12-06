@@ -426,7 +426,7 @@ app.post('/api/rider/fare/pay/initiate', async (req, res) => {
   }
   const currency = config.getCountry(t.country || config.DEFAULT_COUNTRY).currency;
   const commissionRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
-  const commission = Math.round(t.finalPrice * commissionRate);
+  const commission = Math.round(t.finalPrice * commissionRate * 100) / 100; // 2dp so USD fares (Zimbabwe) don't round commission to 0
 
   const payment = await drivers.createCardFarePayment({
     threadId, driverId: t.driverId, riderPhone, fareAmount: t.finalPrice, commission, currency
@@ -636,18 +636,17 @@ async function baseFareForKm(km, vehicleType, country) {
   return r.base + r.perKm * km;
 }
 
-// Uganda time (EAT, UTC+3) regardless of where the server itself is
-// hosted — a US-hosted Render instance shouldn't apply "New York rush
-// hour" to Kampala rides. NOTE: this stays Uganda-specific until a
-// second country actually goes live — a real multi-country version
-// would look up each country's own timezone here too.
-function kampalaHour() {
-  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'Africa/Kampala', hour: 'numeric', hour12: false });
+// Local time in the rider's country, regardless of where the server
+// itself is hosted — rush hour in Lusaka (UTC+2) is not rush hour in
+// Nairobi (UTC+3), and a US-hosted Render instance knows neither.
+function localHour(country) {
+  const tz = config.getCountry(country).timezone || 'Africa/Kampala';
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false });
   return parseInt(fmt.format(new Date()), 10) % 24;
 }
 
-function timeOfDayMultiplier() {
-  const hour = kampalaHour();
+function timeOfDayMultiplier(country) {
+  const hour = localHour(country);
   const isWeekdayRush = (hour >= 7 && hour < 9) || (hour >= 17 && hour < 20);
   const isLateNight = hour >= 23 || hour < 5;
   if (isWeekdayRush) return 1.2;
@@ -821,14 +820,14 @@ io.on('connection', (socket) => {
     }
 
     const base = await baseFareForKm(km, vehicleType, country);
-    const tMult = timeOfDayMultiplier();
+    const tMult = timeOfDayMultiplier(country);
     const dMult = demandMultiplier(country, category, vehicleType);
     let penaltyPct = 0;
     if (socket.data.riderPhone) {
       const penalty = await riders.peekPenalty(socket.data.riderPhone);
       if (penalty.active) penaltyPct = penalty.pct;
     }
-    const suggested = roundToNearest(base * tMult * dMult * (1 + penaltyPct), 500);
+    const suggested = config.roundFare(country, base * tMult * dMult * (1 + penaltyPct));
     ack({
       suggestedFare: suggested,
       currency,

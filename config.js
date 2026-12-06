@@ -16,6 +16,8 @@ const COUNTRIES = {
     currency: 'UGX',
     flag: '🇺🇬',
     dialPrefix: '256',
+    timezone: 'Africa/Kampala',
+    fareRoundingStep: 500,
     minWalletBalance: 5000,
     mapCenter: [0.3476, 32.5825], // Kampala
     documentLabels: { national_id: 'National ID', driving_license: 'Driving Permit / Licence' },
@@ -44,6 +46,8 @@ const COUNTRIES = {
     currency: 'ZMW',
     flag: '🇿🇲',
     dialPrefix: '260',
+    timezone: 'Africa/Lusaka',
+    fareRoundingStep: 1,
     documentLabels: { national_id: 'National Registration Card (NRC)', driving_license: 'Driving Licence' },
     minWalletBalance: 50,
     mapCenter: [-15.3875, 28.3228], // Lusaka
@@ -70,6 +74,8 @@ const COUNTRIES = {
     currency: 'MWK',
     flag: '🇲🇼',
     dialPrefix: '265',
+    timezone: 'Africa/Blantyre',
+    fareRoundingStep: 50,
     documentLabels: { national_id: 'National Identity Card', driving_license: 'Driving Licence' },
     minWalletBalance: 5000,
     mapCenter: [-13.9626, 33.7741], // Lilongwe
@@ -93,19 +99,26 @@ const COUNTRIES = {
     wasteRates: { collectionFee: 800, recyclingPerKg: 30 } // placeholder — not researched against real Malawi waste-management pricing
   },
   BW: {
+    // Recalibrated (Dec 2026) before going live. The old placeholder
+    // (P25 + P15/km = ~P100 for 5km) was well above a Gaborone "special"
+    // taxi (about P33 per town trip after the May 2022 gazetted fares).
+    // Now ~P45 for 5km by car, in line with Zambia/Zimbabwe in USD terms
+    // after tester feedback that fares felt too high.
     name: 'Botswana',
     currency: 'BWP',
     flag: '🇧🇼',
     dialPrefix: '267',
+    timezone: 'Africa/Gaborone',
+    fareRoundingStep: 1,
     documentLabels: { national_id: 'Omang (National ID)', driving_license: 'Driving Licence' },
     minWalletBalance: 50,
     mapCenter: [-24.6282, 25.9231], // Gaborone
     rates: {
-      motorcycle: { base: 15, perKm: 8 }, // placeholder — motorcycle-taxi culture is far less common in Botswana than Uganda; verify this vehicle type is even wanted here before launch
-      car: { base: 25, perKm: 15 },
-      pickup_truck: { base: 38, perKm: 23 }, // cargo rates — placeholder, scaled from the car rate, not independently researched
-      small_truck: { base: 63, perKm: 38 },
-      large_truck: { base: 100, perKm: 60 }
+      motorcycle: { base: 8, perKm: 3 }, // motorcycle taxis are rare in Botswana — confirm drivers/riders actually want this option
+      car: { base: 15, perKm: 6 },
+      pickup_truck: { base: 23, perKm: 9 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 38, perKm: 15 },
+      large_truck: { base: 60, perKm: 24 }
     },
     wasteRates: { collectionFee: 40, recyclingPerKg: 2 } // placeholder — not researched against real Botswana waste-management pricing
   },
@@ -116,10 +129,14 @@ const COUNTRIES = {
     // reality on the ground before real money moves through it; switch
     // the `currency` value to 'ZWG' if you'd rather follow the official
     // currency instead.
+    // Rates checked Dec 2026: ~$4 for 5km by car sits with what Harare
+    // ride apps charge (inDrive/Hwindi ~$3-4 for Emerald Hill -> UZ).
     name: 'Zimbabwe',
     currency: 'USD',
     flag: '🇿🇼',
     dialPrefix: '263',
+    timezone: 'Africa/Harare',
+    fareRoundingStep: 0.5,
     documentLabels: { national_id: 'National Identity Card', driving_license: 'Driving Licence' },
     minWalletBalance: 2,
     mapCenter: [-17.8292, 31.0522], // Harare
@@ -131,6 +148,80 @@ const COUNTRIES = {
       large_truck: { base: 4, perKm: 2.4 }
     },
     wasteRates: { collectionFee: 3, recyclingPerKg: 0.15 } // placeholder — not researched against real Zimbabwe waste-management pricing
+  },
+  RW: {
+    // Motorcycle calibrated against RURA's regulated taxi-moto meter
+    // tariff (Rwf 400 for the first 2km, Rwf 117/km after). Car kept
+    // below the old RURA metered-cab rate (~Rwf 433-500/km), since that
+    // is a street-taxi rate, not a ride-app one.
+    name: 'Rwanda',
+    currency: 'RWF',
+    flag: '🇷🇼',
+    dialPrefix: '250',
+    timezone: 'Africa/Kigali',
+    fareRoundingStep: 100,
+    documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence' },
+    minWalletBalance: 2000,
+    mapCenter: [-1.9441, 30.0619], // Kigali
+    rates: {
+      motorcycle: { base: 200, perKm: 120 },
+      car: { base: 1000, perKm: 450 },
+      pickup_truck: { base: 1500, perKm: 675 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 2500, perKm: 1125 },
+      large_truck: { base: 4000, perKm: 1800 }
+    },
+    wasteRates: { collectionFee: 3000, recyclingPerKg: 100 } // placeholder — not researched against real Rwanda waste-management pricing
+  },
+  KE: {
+    // Calibrated a little under Uber Nairobi (KES 100 base + KES 42/km,
+    // KES 300 minimum) and near UberBODA (KES 55 base + KES 14/km at
+    // launch, since raised). NOTE: Kenya runs on M-Pesa (Safaricom). The
+    // app's automatic top-up buttons are MTN MoMo + Airtel only, and MTN
+    // does not operate in Kenya — add M-Pesa before real money moves.
+    name: 'Kenya',
+    currency: 'KES',
+    flag: '🇰🇪',
+    dialPrefix: '254',
+    timezone: 'Africa/Nairobi',
+    fareRoundingStep: 10,
+    documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence (NTSA)' },
+    minWalletBalance: 200,
+    mapCenter: [-1.2921, 36.8219], // Nairobi
+    rates: {
+      motorcycle: { base: 50, perKm: 20 },
+      car: { base: 100, perKm: 35 },
+      pickup_truck: { base: 150, perKm: 53 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 250, perKm: 88 },
+      large_truck: { base: 400, perKm: 140 }
+    },
+    wasteRates: { collectionFee: 200, recyclingPerKg: 10 } // placeholder — not researched against real Kenya waste-management pricing
+  },
+  SS: {
+    // The South Sudanese pound is losing value fast (black-market rate
+    // moved from ~SSP 6,900 to ~7,800 per USD in 2026, and fuel rose
+    // 45-105% in three months). These rates WILL go stale: review them
+    // monthly in admin rate settings, or switch `currency` to 'USD' as
+    // done for Zimbabwe. Motorcycle calibrated to Juba boda trips of
+    // ~SSP 4,000-5,000 for a few km; car set well under Juba street
+    // taxis (~$5 + $0.80/km). NOTE: Airtel does not operate in South
+    // Sudan; MTN MoMo does.
+    name: 'South Sudan',
+    currency: 'SSP',
+    flag: '🇸🇸',
+    dialPrefix: '211',
+    timezone: 'Africa/Juba',
+    fareRoundingStep: 500,
+    documentLabels: { national_id: 'National ID Card / Nationality Certificate', driving_license: 'Driving Licence' },
+    minWalletBalance: 10000,
+    mapCenter: [4.8594, 31.5713], // Juba
+    rates: {
+      motorcycle: { base: 1500, perKm: 800 },
+      car: { base: 15000, perKm: 4000 },
+      pickup_truck: { base: 22500, perKm: 6000 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 37500, perKm: 10000 },
+      large_truck: { base: 60000, perKm: 16000 }
+    },
+    wasteRates: { collectionFee: 15000, recyclingPerKg: 500 } // placeholder — not researched against real South Sudan waste-management pricing
   }
 };
 
@@ -138,13 +229,21 @@ const DEFAULT_COUNTRY = 'UG';
 // Only countries actually ready to operate — others exist in COUNTRIES
 // above so their config is ready, but won't show as a choice in the app
 // until you're actually ready to launch there.
-const ACTIVE_COUNTRIES = ['UG', 'ZM', 'MW'];
+const ACTIVE_COUNTRIES = ['UG', 'ZM', 'MW', 'BW', 'ZW', 'RW', 'KE', 'SS'];
 
 function isValidCountry(code) {
   return Object.prototype.hasOwnProperty.call(COUNTRIES, code);
 }
 function getCountry(code) {
   return COUNTRIES[code] || COUNTRIES[DEFAULT_COUNTRY];
+}
+// Rounds a suggested fare to a sensible step for that currency — 500 for
+// UGX, but 1 for ZMW/BWP and 0.5 for USD, so small-unit currencies never
+// round a real fare down to zero.
+function roundFare(code, amount) {
+  const step = getCountry(code).fareRoundingStep || 1;
+  const rounded = Math.round(amount / step) * step;
+  return Math.max(step, Math.round(rounded * 100) / 100);
 }
 function publicCountryList() {
   return ACTIVE_COUNTRIES.map(code => ({
@@ -163,4 +262,4 @@ function fullCountryList() {
   }));
 }
 
-module.exports = { COUNTRIES, DEFAULT_COUNTRY, ACTIVE_COUNTRIES, isValidCountry, getCountry, publicCountryList, fullCountryList };
+module.exports = { COUNTRIES, DEFAULT_COUNTRY, ACTIVE_COUNTRIES, isValidCountry, getCountry, roundFare, publicCountryList, fullCountryList };

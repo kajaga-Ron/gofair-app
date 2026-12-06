@@ -511,7 +511,7 @@ async function findTopupByEntryIdGlobal(entryId) {
 
 async function deductCommission(driverId, fareAmount, rateOverride) {
   const rate = rateOverride !== undefined && rateOverride !== null ? rateOverride : COMMISSION_RATE;
-  const commission = Math.round(fareAmount * rate);
+  const commission = Math.round(fareAmount * rate * 100) / 100; // 2dp so USD fares (Zimbabwe) don't round commission to 0
   const client = await pool.connect();
   let newBalance;
   try {
