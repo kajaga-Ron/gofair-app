@@ -169,6 +169,11 @@
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
   .map-lite{background:#E8E4DA !important;}
+  .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
+  .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
+  .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
+  .btn-gps.busy{opacity:.6;}
+  .btn-gps.inline{border:none;padding:6px 0;background:none;}
   .dot.stop{background:#3D5A99;} .route-lines .dot.s{background:#3D5A99;}
   .pin-label.stop{background:#3D5A99;}
   .stop-x{border:none;background:none;color:var(--ink-soft);font-size:15px;cursor:pointer;padding:0 2px;}
@@ -246,6 +251,10 @@
     <div id="stepCategoryPicker">
       <div class="hello-row"><h2 id="helloTitle">What do you need?</h2></div>
       <p class="sub" style="margin-bottom:0;">Choose a service — then you name the price.</p>
+      <div class="country-row">
+        <select id="riderCountry" aria-label="Country"></select>
+        <button class="btn-gps" data-gps="map" type="button">📍 Use my location</button>
+      </div>
       <div class="promise-strip"><span class="ps-icon">🤝</span><div><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
       <div class="category-grid" id="categoryGrid"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
@@ -295,6 +304,7 @@
           <div class="suggest-list hidden" id="suggestDrop"></div>
         </div>
       </div>
+      <button class="btn-gps inline" data-gps="pickup" type="button">📍 Use my current location as pickup</button>
       <div id="stopsList"></div>
       <button class="link-btn hidden" id="btnAddStop">+ Add a stop on the way</button>
       <div class="saved-row hidden" id="savedPlacesRow"></div>
@@ -436,7 +446,8 @@
         <div class="field-stack" style="margin-bottom:12px;">
           <div class="field"><select id="regCountry" style="border:none;outline:none;font-size:14.5px;flex:1;font-family:inherit;background:transparent;width:100%;padding:2px 0;"><option value="">Loading countries…</option></select></div>
         </div>
-        <p class="suggested-fare" id="regCountryNote" style="margin:-6px 0 12px;"></p>
+        <button class="btn-gps inline" data-gps="reg" type="button" style="margin:-6px 0 4px;">📍 Detect my country with GPS</button>
+        <p class="suggested-fare" id="regCountryNote" style="margin:0 0 12px;"></p>
 
         <div class="field-stack" style="margin-bottom:10px;">
           <div class="field"><input id="regFullName" placeholder="Full name"></div>
@@ -789,6 +800,7 @@ function applyCountry(match){
   if (!match || match.code === myCountry) return;
   myCountry = match.code;
   setCurrentCurrency(match.currency);
+  if (typeof syncCountrySelects === 'function') syncCountrySelects();
   identify(); // re-sync the server session — matching, fare rates, and driver rooms all key off this
 }
 
@@ -2318,6 +2330,74 @@ function renderDriverBookings(){
 socket.on('booking:new', ()=> loadDriverBookings());
 socket.on('booking:removed', ({ id })=>{ driverBookings = driverBookings.filter(b=> b.id !== id || b.driverId); renderDriverBookings(); });
 
+// =================== Country picker + GPS on the map ===================
+async function countryByCode(code){
+  const cfg = await getCountryConfig();
+  return (cfg.countries || []).find(c=>c.code === code) || (cfg.allCountries || []).find(c=>c.code === code) || null;
+}
+// Moves the map to a country's main city.
+async function flyToCountry(code){
+  const c = await countryByCode(code);
+  if (c && c.mapCenter && typeof map !== 'undefined' && map) map.flyTo(c.mapCenter, 12, { duration: 1.2 });
+  return c;
+}
+function syncCountrySelects(){
+  const sel = document.getElementById('riderCountry');
+  if (sel && sel.value !== myCountry && [...sel.options].some(o=>o.value === myCountry)) sel.value = myCountry;
+}
+async function populateRiderCountry(){
+  const cfg = await getCountryConfig();
+  const sel = document.getElementById('riderCountry');
+  sel.innerHTML = (cfg.countries || []).map(c=>`<option value="${c.code}">${c.flag} ${c.name}</option>`).join('');
+  syncCountrySelects();
+}
+document.getElementById('riderCountry').addEventListener('change', async (e)=>{
+  const c = await flyToCountry(e.target.value);
+  if (!c) return;
+  applyCountry(c);
+  if (typeof recalcFare === 'function') recalcFare();
+  toast(`Showing ${c.name} — prices in ${c.currency}`);
+});
+
+// GPS: centre the map on where the phone is, switch to that country, and
+// (when planning a trip with no pickup yet) use it as the pickup point.
+function useMyLocation(opts = {}){
+  if (!navigator.geolocation){ toast('This phone has no GPS access'); return; }
+  const btns = document.querySelectorAll('.btn-gps');
+  btns.forEach(b=> b.classList.add('busy'));
+  toast('Finding your location…');
+  navigator.geolocation.getCurrentPosition(async (pos)=>{
+    btns.forEach(b=> b.classList.remove('busy'));
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if (typeof map !== 'undefined' && map) map.flyTo(ll, 16, { duration: 1 });
+    if (gpsMarker) map.removeLayer(gpsMarker);
+    gpsMarker = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2F7A5E', fillOpacity: 1 }).addTo(map);
+    const match = await resolveCountryForCoords(ll[0], ll[1]);
+    if (match && match.active){ applyCountry(match); syncCountrySelects(); if (opts.regSelect){ opts.regSelect.value = match.code; opts.regSelect.dataset.fromGps = '1'; opts.regSelect.dispatchEvent(new Event('change')); toast(`Country set to ${match.name}`); } }
+    else if (match && !match.active) toast(`GoFair isn't available in ${match.name} yet`);
+    if (opts.setPickup && role === 'rider' && !document.getElementById('stepPlan').classList.contains('hidden') && !pickup){
+      setPickup(ll, 'My location');
+      placeNameFor(ll[0], ll[1]).then(n=>{ if (n && pickup && pickup.latlng === ll){ pickup.name = n; document.getElementById('pickupInput').value = n; } });
+    }
+  }, (err)=>{
+    btns.forEach(b=> b.classList.remove('busy'));
+    toast(err && err.code === 1 ? 'Location is blocked — allow location for GoFair in your browser settings' : 'Could not get your location — try again outside or near a window');
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+var gpsMarker = null;
+document.querySelectorAll('[data-gps]').forEach(b=> b.onclick = (e)=>{
+  e.preventDefault();
+  const regSelect = b.dataset.gps === 'reg' ? document.getElementById('regCountry') : null;
+  useMyLocation({ setPickup: b.dataset.gps === 'pickup', regSelect });
+});
+
+// Provider registration: picking a country moves the map there too.
+document.getElementById('regCountry').addEventListener('change', (e)=>{
+  if (e.target.dataset.fromGps){ delete e.target.dataset.fromGps; return; } // already centred on the phone's real position
+  if (e.target.value) flyToCountry(e.target.value);
+});
+populateRiderCountry();
+
 let supportConfig = null;
 async function loadSupportConfig(){
   if (supportConfig) return supportConfig;
@@ -2821,10 +2901,7 @@ document.getElementById('btnDriverMode').onclick = ()=>{
   document.getElementById('driverSheet').classList.remove('hidden'); document.getElementById('riderSheet').classList.add('hidden');
   resolveDriverState();
 };
-document.getElementById('locateBtn').onclick = ()=>{
-  if (!navigator.geolocation){ toast('Location not available'); return; }
-  navigator.geolocation.getCurrentPosition(pos=> map.setView([pos.coords.latitude,pos.coords.longitude],15), ()=>toast('Could not get location'));
-};
+document.getElementById('locateBtn').onclick = ()=> useMyLocation({ setPickup: true });
 
 /* ---------------- Driver auth / verification flow ---------------- */
 function showDriverState(state){
