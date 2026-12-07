@@ -113,13 +113,21 @@ async function queryOverpass(query) {
         body: 'data=' + encodeURIComponent(query),
         signal: AbortSignal.timeout(30000)
       });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); }
+      catch (e) {
+        // Overpass answers errors (busy, rate limit, bad query) as HTML/XML — keep the gist for diagnosis.
+        const gist = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+        errors.push(`${new URL(url).host} ${res.status}: ${gist}`);
+        continue;
+      }
       if (!res.ok) { errors.push(`${new URL(url).host} ${res.status}`); continue; }
-      const data = await res.json();
       if (data.remark && /error|timed out/i.test(data.remark) && !(data.elements || []).length) { errors.push(`${new URL(url).host}: ${data.remark.slice(0, 80)}`); continue; }
       lastMapError = null;
       return data;
     } catch (e) {
-      errors.push(`${new URL(url).host}: ${e.name === 'TimeoutError' ? 'timeout' : e.message}`);
+      errors.push(`${new URL(url).host}: ${e.name === 'TimeoutError' ? 'timeout' : e.message}${e.cause?.code ? ' (' + e.cause.code + ')' : ''}`);
     }
   }
   lastMapError = { at: new Date().toISOString(), errors };
