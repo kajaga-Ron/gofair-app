@@ -251,6 +251,8 @@ async function initSchema() {
     );
 
     -- Driver referral programme.
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS tip_amount NUMERIC;
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS passenger_name TEXT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_code TEXT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referred_by TEXT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_bonus_paid BOOLEAN NOT NULL DEFAULT FALSE;

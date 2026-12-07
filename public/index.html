@@ -4,6 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>GoFair — Name your price</title>
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1C1F26">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GoFair">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
 <style>
   :root{
@@ -169,6 +174,19 @@
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
   .map-lite{background:#E8E4DA !important;}
+  .online-switch{display:flex;align-items:center;gap:10px;width:100%;border:none;border-radius:14px;padding:12px 14px;font-weight:800;font-size:14px;font-family:inherit;cursor:pointer;margin-bottom:12px;background:#EDE9E0;color:var(--ink-soft);}
+  .online-switch.on{background:#D9EFE3;color:var(--teal);}
+  .online-switch .sw-dot{width:12px;height:12px;border-radius:50%;background:#B3B0A6;flex:none;}
+  .online-switch.on .sw-dot{background:#2F9E6A;box-shadow:0 0 0 4px rgba(47,158,106,.2);}
+  .earn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;}
+  .earn-col{background:var(--paper);border-radius:10px;padding:8px;}
+  .earn-label{font-size:11px;font-weight:800;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.04em;}
+  .earn-net{font-weight:900;font-size:14px;margin-top:2px;}
+  .earn-sub{font-size:11px;color:var(--ink-soft);}
+  .app-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+  .app-row .btn{margin-top:0;font-size:13px;padding:11px 8px;}
+  .tip-block{background:#FFF6E5;border-radius:12px;padding:10px 12px;margin-top:10px;}
+  .pax-banner{background:#E8EEF8;color:#2B4170;border-radius:12px;padding:9px 12px;font-size:13px;font-weight:700;margin:8px 0;}
   .req-card.ringing{border:2px solid var(--amber);box-shadow:0 0 0 4px rgba(242,169,59,.25);animation:reqpulse 1.1s ease-in-out infinite;}
   @keyframes reqpulse{50%{box-shadow:0 0 0 9px rgba(242,169,59,.08);}}
   .req-near{display:inline-block;font-size:12px;font-weight:800;color:var(--teal);margin-left:6px;}
@@ -290,6 +308,10 @@
         <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;">📅 My bookings</button>
       </div>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;">👥 Trusted contacts</button>
+      <div class="app-row">
+        <button class="btn btn-outline btn-install">📲 Install GoFair app</button>
+        <button class="btn btn-outline" data-enablepush="rider">🔔 Booking alerts</button>
+      </div>
       <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> 📶 Data saver (for weak or expensive internet)</label>
     </div>
 
@@ -351,6 +373,11 @@
         </div>
       </div>
       <div class="suggested-fare" id="suggestedFareNote">Set both points to see a suggested fare.</div>
+      <label class="sub" id="forSomeoneElseRow" style="display:flex;gap:8px;align-items:center;margin:12px 0 0;"><input type="checkbox" id="forSomeoneElse"> 👤 This ride is for someone else</label>
+      <div id="paxFields" class="field-stack hidden" style="margin-top:8px;">
+        <div class="field"><input id="paxName" placeholder="Passenger's name"></div>
+        <div class="field"><input id="paxPhone" type="tel" placeholder="Passenger's phone — they get the driver details and trip code"></div>
+      </div>
       <div class="when-toggle hidden" id="whenToggle">
         <button data-when="now" class="active">🚀 Now</button>
         <button data-when="later">📅 Later</button>
@@ -386,6 +413,7 @@
         <div><div class="status-title" id="tripDriverName">–</div><div class="status-sub" id="tripCarInfo">Fare agreed at <span id="tripFareVal"></span></div><div id="tripDriverPhone"></div></div>
         <div class="eta-chip" id="tripEta">on the way</div>
       </div>
+      <div class="pax-banner hidden" id="paxBanner"></div>
       <div class="seatbelt-banner hidden" id="seatbeltBanner"></div>
       <div class="trip-code-box hidden" id="tripCodeBox">
         <div class="code" id="tripCodeValue">----</div>
@@ -568,6 +596,7 @@
 
     <!-- Approved dashboard -->
     <div id="driverDashboard" class="hidden">
+      <button class="online-switch on" id="onlineSwitch"></button>
       <div class="wallet-card">
         <div>
           <div class="wallet-label">Wallet balance</div>
@@ -623,6 +652,11 @@
 
       <div id="activeTripCard" class="hidden"></div>
 
+      <div class="app-row" style="margin-top:12px;">
+        <button class="btn btn-primary" data-enablepush="driver">🔔 Ring even when GoFair is closed</button>
+        <button class="btn btn-outline btn-install">📲 Install GoFair app</button>
+      </div>
+      <div id="earningsCard" class="road-guide-card hidden"></div>
       <div id="rateRiderCard" class="road-guide-card hidden"></div>
       <div id="driverBookingsCard" class="road-guide-card"></div>
       <div id="referralCard" class="ref-card hidden"></div>
@@ -799,7 +833,9 @@ const socket = io();
 const connState = document.getElementById('connState');
 socket.on('connect', ()=>{ connState.textContent='live'; connState.className='conn-state live'; identify(); });
 socket.on('disconnect', ()=>{ connState.textContent='reconnecting…'; connState.className='conn-state down'; });
-function identify(){ socket.emit('identify', { role, name: myName, token: role==='driver' ? driverToken : undefined, phone: role==='rider' ? myPhone : undefined, country: myCountry }); }
+function identify(){ socket.emit('identify', { role, name: myName, token: role==='driver' ? driverToken : undefined, phone: role==='rider' ? myPhone : undefined, country: myCountry,
+  riderToken: role==='rider' ? (typeof riderToken !== 'undefined' ? riderToken : '') : undefined,
+  online: role==='driver' ? (typeof driverOnline === 'undefined' ? true : driverOnline) : undefined }); }
 
 // GPS-based country detection: silently falls back to Uganda if location
 // is denied, unavailable, or the detected country isn't launched yet —
@@ -899,6 +935,7 @@ function initMap(){
 }
 function resetPinsOnly(){
   if (typeof clearStops === 'function' && stops.length) clearStops();
+  roadRoute = null; if (roadRouteLayer && typeof map !== 'undefined'){ map.removeLayer(roadRouteLayer); roadRouteLayer = null; }
   document.getElementById('fareInput').value=''; document.getElementById('pickupInput').value=''; document.getElementById('dropInput').value='';
   pickup=null; drop=null;
   if(pickupMarker){map.removeLayer(pickupMarker);pickupMarker=null;}
@@ -942,7 +979,8 @@ function recalcFare(){
     return;
   }
 
-  const km = isTwoLocation ? routeKm()
+  if (isTwoLocation && pickup && drop) scheduleRoadRoute();
+  const km = isTwoLocation ? tripKm()
            : isRecycling ? (parseFloat(document.getElementById('weightInput').value) || 0)
            : 0;
   if (isRecycling && km <= 0){ note.textContent = "Enter how many kilograms of recyclables you have."; btn.disabled = true; return; }
@@ -950,7 +988,7 @@ function recalcFare(){
   btn.disabled = false;
   socket.emit('fare:suggest', { vehicleType: selectedVehicleType, km, serviceCategory: selectedCategory }, (res)=>{
     if (!res || res.error){
-      note.textContent = isTwoLocation ? `${km.toFixed(1)} km trip` : 'Ready to send your request.';
+      note.textContent = isTwoLocation ? routeDescription() : 'Ready to send your request.';
       return;
     }
     if (res.fixed){
@@ -961,7 +999,7 @@ function recalcFare(){
       return;
     }
     let noteText = isTwoLocation
-      ? `${km.toFixed(1)} km trip · typical ${res.negotiationLabel} ~${res.currency} ${fmtUGX(res.suggestedFare)}`
+      ? `${routeDescription()} · typical ${res.negotiationLabel} ~${res.currency} ${fmtUGX(res.suggestedFare)}`
       : `Typical ${res.negotiationLabel} ~${res.currency} ${fmtUGX(res.suggestedFare)}`;
     if (res.demandMultiplier > 1) noteText += ' · busy right now';
     if (res.timeMultiplier > 1) noteText += ' · peak hours';
@@ -1177,6 +1215,8 @@ function configureFareUIForSelection(){
     btn.textContent = isRecycling ? "Request pickup — you'll be paid" : 'Post request';
   }
   if (typeof updateWhenUI === 'function') updateWhenUI(true);
+  document.getElementById('forSomeoneElseRow')?.classList.toggle('hidden', selectedCategory !== 'ride');
+  if (selectedCategory !== 'ride'){ const c = document.getElementById('forSomeoneElse'); if (c){ c.checked = false; document.getElementById('paxFields').classList.add('hidden'); } }
   recalcFare();
 }
 
@@ -1189,9 +1229,11 @@ document.getElementById('btnRequest').onclick = ()=>{
   const pricingModel = sub?.pricingModel || 'negotiate';
 
   const dropPoint = isTwoLocation ? drop : pickup; // single-location categories: same point for both, no real "route"
-  const km = isTwoLocation ? routeKm()
+  const km = isTwoLocation ? tripKm()
            : isRecycling ? (parseFloat(document.getElementById('weightInput').value) || 0)
            : 0;
+  const passenger = passengerForSend();
+  if (passenger && passenger.error){ toast(passenger.error); return; }
 
   if (pricingModel === 'negotiate'){
     currentFare = parseInt(document.getElementById('fareInput').value, 10);
@@ -1209,8 +1251,10 @@ document.getElementById('btnRequest').onclick = ()=>{
   socket.emit('ride:create', {
     pickup: pickup.latlng, drop: dropPoint.latlng, pickupName: pickup.name, dropName: dropPoint.name,
     proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote,
-    stops: stopsAllowed() ? stopsForSend() : []
+    stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined
   }, (res)=>{
+    if (res && res.needVerification){ showStep('stepPlan'); openPhoneVerification(()=> document.getElementById('btnRequest').click()); return; }
+    if (res && res.error){ showStep('stepPlan'); toast(res.error); return; }
     if (res && res.requestId) myRequestId = res.requestId;
   });
 };
@@ -1298,6 +1342,15 @@ socket.on('ride:matched', (info)=>{
     } else codeBox.classList.add('hidden');
     document.getElementById('btnCallDriver').href = info.counterpartPhone ? `tel:${info.counterpartPhone}` : '#';
     document.getElementById('tripDriverPhone').innerHTML = phoneLine(info.counterpartPhone);
+    const pb = document.getElementById('paxBanner');
+    if (info.passenger){
+      const car = [info.vehicleColor, info.vehicleModel, info.vehiclePlate].filter(Boolean).join(' ');
+      const text = encodeURIComponent(`Your GoFair ride is booked. Driver: ${info.counterpartName}${car ? ' (' + car + ')' : ''}, ${info.counterpartPhone || ''}. Your trip code: ${info.startCode || ''} — give it to the driver when you get in.`);
+      pb.innerHTML = `👤 Ride for <b>${escapeHtml(info.passenger.name)}</b> · ${escapeHtml(prettyPhone(info.passenger.phone))}<br>
+        <a class="link-btn" target="_blank" rel="noopener" href="https://wa.me/${phoneForLink(info.passenger.phone)}?text=${text}">Send them the driver details and code on WhatsApp</a>`;
+      pb.classList.remove('hidden');
+    } else pb.classList.add('hidden');
+    matchedInfo._started = false; lastDriverPos = null; lastEtaAt = 0;
     document.getElementById('riderChatMessages').innerHTML = '';
     document.getElementById('riderChatPanel').classList.add('hidden');
     document.getElementById('btnPayByCard').classList.toggle('hidden', gettingPaid); // can't "pay" through the app when you're the one being paid
@@ -1336,6 +1389,7 @@ function renderActiveTrip(info){
       ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="${gmapsDirLink(info.drop, info.stops)}">🧭 Navigate to destination${(info.stops||[]).length ? ' (with stops)' : ''}</a>` : ''}
     </div>
     <div class="sub2" style="margin-top:4px;">${phoneLine(info.counterpartPhone)}</div>
+    ${info.bookedBy ? `<div class="pax-banner">Booked by ${escapeHtml(info.bookedBy.name || 'a customer')} · ${escapeHtml(prettyPhone(info.bookedBy.phone))} — the passenger has the trip code</div>` : ''}
     <div class="contact-row">
       <button class="btn btn-outline contact-btn" data-appcall="1">🎧 Call in app</button>
       <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Phone call</a>
@@ -1512,6 +1566,7 @@ socket.on('trip:started', ({threadId, vehicleType})=>{
     try{ if (!RG.on && localStorage.getItem('gofair_road_guide') === '1') rgStart(); }catch(e){}
   }
   if (role === 'rider' && matchedInfo && matchedInfo.threadId === threadId){
+    matchedInfo._started = true; lastEtaAt = 0; updateEta();
     shareTripWithContacts(threadId);
     const msg = seatBeltMessage(vehicleType, false);
     speak(msg, { interrupt:true });
@@ -2244,9 +2299,10 @@ async function submitBooking(){
   const btn = document.getElementById('btnRequest'); btn.disabled = true;
   socket.emit('booking:create', {
     pickup: pickup.latlng, drop: drop.latlng, stops: stopsForSend(), pickupName: pickup.name, dropName: drop.name,
-    proposedFare: fare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km: routeKm(), carTypeNote, scheduledAt: when
+    proposedFare: fare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km: tripKm(), carTypeNote, scheduledAt: when
   }, (res)=>{
     btn.disabled = false;
+    if (res && res.needVerification){ openPhoneVerification(()=> submitBooking()); return; }
     if (!res || res.error){ toast(res?.error || 'Could not book — try again'); return; }
     toast('Booking sent to drivers — you\'ll see offers under My bookings');
     bookLater = false; updateWhenUI();
@@ -2628,6 +2684,7 @@ function receiptHtml(rc, viewer){
     </div>
     ${row('Agreed fare', `${cur} ${fmtUGX(rc.total)}`)}
     ${row('Payment', card ? 'Card (Visa/Mastercard)' : 'Cash')}
+    ${rc.tip ? row('Tip', `${cur} ${fmtUGX(rc.tip)}`) : ''}
     ${row('Distance', rc.km ? `${rc.km} km` : '')}
     ${row('Time on trip', rc.minutes ? `${rc.minutes} min` : '')}
     ${viewer === 'driver' ? row('GoFair commission', rc.commission != null ? `− ${cur} ${fmtUGX(rc.commission)}${card ? '' : ' (from wallet)'}` : '') : ''}
@@ -2641,7 +2698,10 @@ function receiptHtml(rc, viewer){
 function showReceipt(rc, viewer, { speakIt = false } = {}){
   const m = document.createElement('div');
   m.className = 'safety-modal';
+  const recent = rc.endedAt && Date.now() - Number(rc.endedAt) < 24*3600*1000;
   m.innerHTML = `<div class="sheet">${receiptHtml(rc, viewer)}
+    ${viewer === 'rider' && recent && !rc.tip && rc.total > 0 ? tipBlockHtml(rc) : ''}
+    ${viewer === 'rider' && rc.tripId ? `<button class="link-btn" data-lost="${escapeHtml(rc.tripId)}">🧳 I left something in the vehicle</button>` : ''}
     <button class="btn btn-primary" data-rc="ok">${viewer === 'driver' ? (rc.paymentMethod === 'card' ? 'Done' : 'Cash received') : 'Done'}</button>
     <button class="btn btn-outline" data-rc="share">Share receipt</button></div>`;
   m.onclick = async (e)=>{
@@ -2669,7 +2729,8 @@ function receiptFromTripRow(t, viewer){
     pickupName: t.pickup_name, dropName: t.drop_name, stops: [], km: t.km ? Math.round(Number(t.km)*10)/10 : null,
     endedAt: t.ended_at, minutes: null, driverName: t.driver_name, riderName: t.rider_name, riderPhone: viewer === 'driver' ? t.rider_phone : null,
     commission: viewer === 'driver' && t.commission_amount != null ? Number(t.commission_amount) : null,
-    driverKeeps: viewer === 'driver' && t.commission_amount != null ? Number(t.final_price) - Number(t.commission_amount) : null
+    driverKeeps: viewer === 'driver' && t.commission_amount != null ? Number(t.final_price) - Number(t.commission_amount) + Number(t.tip_amount || 0) : null,
+    tip: t.tip_amount ? Number(t.tip_amount) : null
   };
 }
 function tripHistoryHtml(trips, viewer){
@@ -2757,6 +2818,7 @@ function distanceToPickupKm(r){
   return haversineKm([me.lat, me.lng], r.pickup);
 }
 function onNewRequestForDriver(r){
+  if (typeof driverOnline !== 'undefined' && !driverOnline) return;
   r._distKm = distanceToPickupKm(r);
   const radius = RING_RADIUS_KM[r.serviceCategory || 'ride'] || 10;
   if (r._distKm == null || r._distKm <= radius) startRequestRing(r);
@@ -2772,6 +2834,242 @@ document.getElementById('ringToggle').addEventListener('change', (e)=>{
 });
 // Any tap in the requests area means the provider has seen it.
 document.getElementById('driverReqList').addEventListener('click', stopRequestRing);
+
+// =================== Road routes and arrival times ===================
+// Distances come from real roads (free OSRM routing), not a straight
+// line, so suggested fares are fair to drivers. Falls back to a
+// straight-line estimate (+25%) if the routing service doesn't answer.
+var roadRoute = null;        // { key, km, minutes, coords }
+var roadRouteLayer = null;
+let roadRouteTimer = null;
+function routeKey(pts){ return pts.map(p=>p.map(n=>n.toFixed(5)).join(',')).join(';'); }
+async function fetchRoadRoute(pts){
+  const coords = pts.map(p=>`${p[1].toFixed(6)},${p[0].toFixed(6)}`).join(';');
+  const ctrl = new AbortController(); const t = setTimeout(()=>ctrl.abort(), 8000);
+  try{
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${coords}?overview=simplified&geometries=geojson`, { signal: ctrl.signal });
+    const d = await res.json();
+    if (d.code !== 'Ok' || !d.routes?.length) return null;
+    const r = d.routes[0];
+    return { km: r.distance / 1000, minutes: Math.max(1, Math.round(r.duration / 60)), coords: r.geometry.coordinates.map(c=>[c[1], c[0]]) };
+  }catch(e){ return null; } finally { clearTimeout(t); }
+}
+function scheduleRoadRoute(){
+  clearTimeout(roadRouteTimer);
+  roadRouteTimer = setTimeout(async ()=>{
+    const pts = routePoints();
+    if (pts.length < 2){ roadRoute = null; drawRoadRoute(); return; }
+    const key = routeKey(pts);
+    if (roadRoute && roadRoute.key === key) return;
+    const r = await fetchRoadRoute(pts);
+    if (routeKey(routePoints()) !== key) return; // pins moved meanwhile
+    roadRoute = r ? { key, ...r } : { key, km: null };
+    drawRoadRoute();
+    recalcFare();
+  }, 300);
+}
+function drawRoadRoute(){
+  if (typeof map === 'undefined' || !map) return;
+  if (roadRouteLayer){ map.removeLayer(roadRouteLayer); roadRouteLayer = null; }
+  if (roadRoute && roadRoute.coords && role === 'rider'){
+    roadRouteLayer = L.polyline(roadRoute.coords, { color:'#1C1F26', weight:5, opacity:.75 }).addTo(map);
+    if (routeLine){ map.removeLayer(routeLine); routeLine = null; }
+  }
+}
+// Used by fares: road distance when known, otherwise a careful estimate.
+function tripKm(){
+  const pts = routePoints();
+  if (pts.length >= 2 && roadRoute && roadRoute.key === routeKey(pts) && roadRoute.km) return roadRoute.km;
+  return routeKm() * 1.25;
+}
+function routeDescription(){
+  const pts = routePoints();
+  if (pts.length >= 2 && roadRoute && roadRoute.key === routeKey(pts) && roadRoute.km) return `${roadRoute.km.toFixed(1)} km by road · about ${roadRoute.minutes} min`;
+  return `about ${(routeKm()*1.25).toFixed(1)} km`;
+}
+
+// Live arrival time on the customer's trip screen (driver → pickup, then → destination).
+let etaTimer = null, lastEtaAt = 0, lastDriverPos = null;
+async function updateEta(){
+  if (role !== 'rider' || !matchedInfo || !lastDriverPos) return;
+  if (Date.now() - lastEtaAt < 25000) return;
+  lastEtaAt = Date.now();
+  const started = matchedInfo._started;
+  const target = started ? (drop && drop.latlng) : (pickup && pickup.latlng);
+  if (!target) return;
+  const r = await fetchRoadRoute([lastDriverPos, target]);
+  if (!r) return;
+  const chip = document.getElementById('tripEta');
+  if (chip.textContent === 'Arrived' && !started) return;
+  chip.textContent = started ? `arrive ~${r.minutes} min` : `${r.minutes} min away`;
+}
+socket.on('location:update', ({ lat, lng, from })=>{ if (from === 'driver'){ lastDriverPos = [lat, lng]; updateEta(); } });
+
+// =================== Installable app + push notifications ===================
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e)=>{ e.preventDefault(); deferredInstall = e; document.querySelectorAll('.btn-install').forEach(b=>b.classList.remove('hidden')); });
+window.addEventListener('appinstalled', ()=>{ document.querySelectorAll('.btn-install').forEach(b=>b.classList.add('hidden')); toast('GoFair installed on your phone'); });
+document.querySelectorAll('.btn-install').forEach(b=> b.onclick = async ()=>{
+  if (deferredInstall){ deferredInstall.prompt(); await deferredInstall.userChoice.catch(()=>{}); deferredInstall = null; return; }
+  toast(/iphone|ipad/i.test(navigator.userAgent) ? 'Tap Share, then "Add to Home Screen"' : 'Open the browser menu and tap "Install app" or "Add to Home screen"');
+});
+let swReg = null;
+if ('serviceWorker' in navigator){
+  navigator.serviceWorker.register('/sw.js').then(r=>{ swReg = r; }).catch(()=>{});
+  navigator.serviceWorker.addEventListener('message', (e)=>{ if (e.data?.type === 'open' && /provider/.test(e.data.url || '') && role !== 'driver') document.getElementById('btnDriverMode').click(); });
+}
+if (/[?&]provider=1/.test(location.search)) setTimeout(()=> document.getElementById('btnDriverMode')?.click(), 600);
+function b64ToUint8(b64){ const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from([...raw].map(c=>c.charCodeAt(0))); }
+async function enablePush(who){
+  try{
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { error: 'This browser does not support notifications' };
+    const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (perm !== 'granted') return { error: 'Notifications are blocked — allow them in your browser settings' };
+    const reg = swReg || await navigator.serviceWorker.ready;
+    const { publicKey } = await (await fetch('/api/push/key')).json();
+    if (!publicKey) return { error: 'Notifications are not set up on the server yet' };
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(publicKey) });
+    const res = await fetch('/api/push/subscribe', {
+      method:'POST', headers:{ 'Content-Type':'application/json', ...(who === 'driver' ? { Authorization:`Bearer ${driverToken}` } : {}) },
+      body: JSON.stringify({ subscription: sub.toJSON(), role: who, phone: who === 'rider' ? myPhone : undefined })
+    });
+    return res.ok ? { ok: true } : { error: 'Could not turn on notifications' };
+  }catch(e){ return { error: 'Could not turn on notifications on this phone' }; }
+}
+document.querySelectorAll('[data-enablepush]').forEach(b=> b.onclick = async ()=>{
+  const r = await enablePush(b.dataset.enablepush);
+  toast(r.ok ? (b.dataset.enablepush === 'driver' ? 'Done — your phone will ring for new requests even when GoFair is closed' : 'Done — we\'ll notify you about your bookings') : r.error);
+  if (r.ok) b.classList.add('hidden');
+});
+function pushAlreadyOn(){ return 'Notification' in window && Notification.permission === 'granted'; }
+setTimeout(()=>{ if (pushAlreadyOn()) document.querySelectorAll('[data-enablepush]').forEach(b=>b.classList.add('hidden')); }, 800);
+// Keep the server's idea of where an online provider is (so pushes go to nearby providers only).
+let lastPosReport = 0;
+setInterval(()=>{
+  if (role !== 'driver' || !driverToken || !driverOnline) return;
+  const me = driverPosition(); if (!me || Date.now() - lastPosReport < 240000) return;
+  lastPosReport = Date.now();
+  fetch('/api/push/driver-state', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ lat: me.lat, lng: me.lng, online: true }) }).catch(()=>{});
+}, 30000);
+
+// =================== Provider online / offline + earnings ===================
+var driverOnline = true;
+try{ driverOnline = localStorage.getItem('gofair_online') !== '0'; }catch(e){}
+function renderOnlineSwitch(){
+  const b = document.getElementById('onlineSwitch'); if (!b) return;
+  b.classList.toggle('on', driverOnline);
+  b.innerHTML = driverOnline ? '<span class="sw-dot"></span> Online — receiving requests' : '<span class="sw-dot"></span> Offline — not receiving requests';
+}
+document.getElementById('onlineSwitch').onclick = ()=>{
+  driverOnline = !driverOnline;
+  try{ localStorage.setItem('gofair_online', driverOnline ? '1' : '0'); }catch(e){}
+  renderOnlineSwitch();
+  if (!driverOnline){ driverRequests = {}; renderDriverRequests(); stopRequestRing(); }
+  socket.emit('driver:setOnline', { online: driverOnline }, (r)=>{ toast(driverOnline ? 'You\'re online' : 'You\'re offline — no new requests'); });
+  fetch('/api/push/driver-state', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ online: driverOnline }) }).catch(()=>{});
+};
+renderOnlineSwitch();
+async function loadEarnings(){
+  if (!driverToken) return;
+  try{
+    const e = await (await fetch('/api/driver/earnings', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    if (!e.today) return;
+    const col = (label, p)=>`<div class="earn-col"><div class="earn-label">${label}</div><div class="earn-net">${e.currency} ${fmtUGX(p.net)}</div><div class="earn-sub">${p.trips} trip${p.trips===1?'':'s'}${p.tips ? ` · tips ${fmtUGX(p.tips)}` : ''}</div></div>`;
+    const card = document.getElementById('earningsCard');
+    card.innerHTML = `<div class="rg-head"><b>💰 Your earnings</b><span class="sub" style="margin:0;">after commission</span></div>
+      <div class="earn-grid">${col('Today', e.today)}${col('This week', e.week)}${col('This month', e.month)}</div>`;
+    card.classList.remove('hidden');
+  }catch(err){}
+}
+socket.on('trip:tip', ({ message })=>{ toast(message); speak(message); loadEarnings(); });
+socket.on('trip:lostItem', ({ message })=>{ toast(message); speak(message); });
+
+// =================== Phone verification (when SMS is set up) ===================
+let riderToken = '';
+try{ riderToken = localStorage.getItem('gofair_rider_token') || ''; }catch(e){}
+let verificationRequired = false;
+fetch('/api/auth/status').then(r=>r.json()).then(d=>{ verificationRequired = !!d.verificationRequired; }).catch(()=>{});
+function openPhoneVerification(onDone){
+  const m = document.createElement('div');
+  m.className = 'safety-modal';
+  m.innerHTML = `<div class="sheet">
+    <h3>Confirm your phone number</h3>
+    <p>We'll send a 6-digit code by SMS to keep GoFair safe for drivers and customers.</p>
+    <div class="field-stack" style="margin-bottom:8px;"><div class="field"><input id="vPhone" type="tel" value="${escapeHtml(myPhone && !/^guest/.test(myPhone) ? myPhone : '')}" placeholder="Phone number"></div></div>
+    <button class="btn btn-primary" data-v="send">Send code</button>
+    <div id="vCodeWrap" class="hidden">
+      <div class="field-stack" style="margin:10px 0 8px;"><div class="field"><input id="vCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code"></div></div>
+      <button class="btn btn-primary" data-v="verify">Confirm</button>
+      <button class="link-btn" data-v="send">Send the code again</button>
+    </div>
+    <button class="btn btn-outline" data-v="close">Not now</button>
+  </div>`;
+  m.onclick = async (e)=>{
+    const a = e.target.dataset.v;
+    if (a === 'close' || e.target === m){ m.remove(); return; }
+    const phone = m.querySelector('#vPhone').value.trim();
+    if (a === 'send'){
+      const r = await (await fetch('/api/auth/otp/request', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ phone, country: myCountry }) })).json().catch(()=>({ error:'Network problem' }));
+      if (r.error){ toast(r.error); return; }
+      if (r.required === false){ m.remove(); onDone && onDone(); return; }
+      m.querySelector('#vCodeWrap').classList.remove('hidden'); m.querySelector('#vCode').focus(); toast('Code sent by SMS');
+    }
+    if (a === 'verify'){
+      const code = m.querySelector('#vCode').value.trim();
+      const r = await (await fetch('/api/auth/otp/verify', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ phone, code, country: myCountry }) })).json().catch(()=>({ error:'Network problem' }));
+      if (r.error){ toast(r.error); return; }
+      riderToken = r.token; myPhone = phone;
+      try{ localStorage.setItem('gofair_rider_token', r.token); localStorage.setItem('gofair_rider_phone', phone); }catch(err){}
+      identify();
+      m.remove(); toast('Phone number confirmed ✓');
+      setTimeout(()=> onDone && onDone(), 400);
+    }
+  };
+  document.body.appendChild(m);
+}
+
+// =================== Ride for someone else ===================
+function passengerForSend(){
+  if (selectedCategory !== 'ride' || !document.getElementById('forSomeoneElse').checked) return null;
+  const name = document.getElementById('paxName').value.trim(), phone = document.getElementById('paxPhone').value.trim();
+  if (!name || phone.replace(/\D/g,'').length < 9) return { error: 'Enter the passenger\'s name and phone number' };
+  return { name, phone };
+}
+document.getElementById('forSomeoneElse').addEventListener('change', (e)=>{
+  document.getElementById('paxFields').classList.toggle('hidden', !e.target.checked);
+});
+
+// =================== Tips and lost items (customer) ===================
+function tipOptions(total, currency){
+  const step = { UGX:500, KES:10, RWF:100, MWK:50, SSP:500, ZMW:1, BWP:1, USD:0.5 }[currency] || 1;
+  return [0.05, 0.1, 0.15].map(p=> Math.max(step, Math.round(total * p / step) * step));
+}
+function tipBlockHtml(rc){
+  const opts = tipOptions(rc.total, rc.currency);
+  return `<div class="tip-block" data-trip="${escapeHtml(rc.tripId)}">
+    <div class="sub" style="margin:0 0 6px;font-weight:700;">Add a tip for ${escapeHtml(rc.driverName || 'your driver')}? (they keep all of it)</div>
+    <div class="saved-row" style="margin:0;">${opts.map(o=>`<button class="chip-btn" data-tip="${o}">${rc.currency} ${fmtUGX(o)}</button>`).join('')}<button class="chip-btn" data-tip="other">Other</button></div>
+  </div>`;
+}
+document.addEventListener('click', (e)=>{
+  const tipBtn = e.target.closest?.('[data-tip]');
+  if (tipBtn){
+    const block = tipBtn.closest('.tip-block');
+    let amount = tipBtn.dataset.tip === 'other' ? Number(prompt('Tip amount')) : Number(tipBtn.dataset.tip);
+    if (!amount) return;
+    socket.emit('trip:tip', { threadId: block.dataset.trip, amount }, (r)=>{
+      if (r?.ok){ block.innerHTML = `<div class="sub" style="margin:0;color:var(--teal);font-weight:800;">✓ Tip of ${fmtUGX(amount)} added — please give it to the driver with the fare.</div>`; }
+      else toast(r?.error || 'Could not add the tip');
+    });
+  }
+  const lost = e.target.closest?.('[data-lost]');
+  if (lost){
+    const what = prompt('What did you leave behind? (e.g. black handbag, phone)');
+    if (!what) return;
+    socket.emit('trip:lostItem', { threadId: lost.dataset.lost, text: what }, (r)=> toast(r?.ok ? 'Reported — the driver and GoFair support have been told' : (r?.error || 'Could not send the report')));
+  }
+});
 
 let supportConfig = null;
 async function loadSupportConfig(){
@@ -3201,7 +3499,7 @@ function renderDriverRequests(){
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
       <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
-      ${riderStatsLine(r.riderStats)}
+      ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
@@ -3406,7 +3704,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); }
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;
