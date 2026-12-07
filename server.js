@@ -29,6 +29,7 @@ const payments = require('./payments');
 const trips = require('./trips');
 const shops = require('./shops');
 const settings = require('./settings');
+const roadguide = require('./roadguide');
 
 const app = express();
 const server = http.createServer(app);
@@ -201,6 +202,8 @@ async function requireDriver(req, res, next) {
   req.driver = driver;
   next();
 }
+
+roadguide.register(app, { requireDriver });
 
 // No auth needed — this is just informational (where to send money),
 // not sensitive. Configure your real numbers via env vars before deploying.
@@ -1242,8 +1245,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     t.lastMove = t.lastDriverPos ? { ...t.lastDriverPos, at: Date.now() } : { lat: null, lng: null, at: Date.now() };
     t.stopAlertSent = false;
     reply({ ok: true });
-    socket.emit('trip:started', { threadId });
-    if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:started', { threadId });
+    socket.emit('trip:started', { threadId, vehicleType: t.vehicleType || null });
+    if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:started', { threadId, vehicleType: t.vehicleType || null });
   });
 
   // Rider's answer to the "your ride has stopped" check.

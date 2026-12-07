@@ -140,6 +140,13 @@
   .trip-code-box .txt{font-size:12.5px;line-height:1.35;opacity:.9;}
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
+  .road-guide-card{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px;margin:14px 0;}
+  .rg-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;}
+  .rg-alert{margin-top:10px;background:#FFF6E5;border:1.5px solid var(--amber);border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;line-height:1.35;}
+  .rg-vote{margin-top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13.5px;}
+  .rg-report-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;}
+  .rg-report-row .btn{margin-top:0;padding:9px 4px;font-size:12px;}
+  .seatbelt-banner{background:var(--teal);color:#fff;border-radius:12px;padding:10px 14px;margin:10px 0;font-weight:700;font-size:14px;}
   .safety-modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:flex-end;justify-content:center;}
   .safety-modal .sheet{background:#fff;border-radius:18px 18px 0 0;padding:20px 18px 24px;width:100%;max-width:480px;}
   .safety-modal h3{margin:0 0 6px;font-size:18px;}
@@ -253,6 +260,7 @@
         <div><div class="status-title" id="tripDriverName">–</div><div class="status-sub" id="tripCarInfo">Fare agreed at <span id="tripFareVal"></span></div></div>
         <div class="eta-chip" id="tripEta">on the way</div>
       </div>
+      <div class="seatbelt-banner hidden" id="seatbeltBanner"></div>
       <div class="trip-code-box hidden" id="tripCodeBox">
         <div class="code" id="tripCodeValue">----</div>
         <div class="txt"><b>Your trip code.</b> Only give it to the driver once you're in the right car — check the plate first. The trip can't start without it.</div>
@@ -481,6 +489,23 @@
       </div>
 
       <div id="activeTripCard" class="hidden"></div>
+
+      <div id="roadGuideCard" class="road-guide-card">
+        <div class="rg-head"><b>Road guide</b> <span class="sub" id="rgStatus" style="margin:0;">Off</span></div>
+        <p class="sub" style="margin:4px 0 8px;">Speaks out schools, speed humps, speed cameras, hospitals, towns and traffic police reported by other drivers — using your phone's GPS. Keep GoFair open on screen while driving.</p>
+        <button class="btn btn-primary" id="btnRoadGuide" style="margin-top:0;">🔇 Turn on road guide (spoken alerts)</button>
+        <div id="rgLastAlert" class="rg-alert hidden"></div>
+        <div id="rgVote" class="rg-vote hidden"></div>
+        <div id="rgReportRow" class="hidden">
+          <p class="sub" style="margin:10px 0 6px;">Warn other drivers about something here:</p>
+          <div class="rg-report-row">
+            <button class="btn btn-outline" data-rgreport="police">👮 Traffic police</button>
+            <button class="btn btn-outline" data-rgreport="accident">💥 Accident</button>
+            <button class="btn btn-outline" data-rgreport="hazard">🚧 Roadblock / hazard</button>
+          </div>
+          <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="rgSpeedWarn" checked> Warn me when I'm driving too fast</label>
+        </div>
+      </div>
 
       <div id="shopManageSection" class="hidden">
         <h2 style="margin-top:18px;">My shop listings</h2>
@@ -1087,6 +1112,7 @@ socket.on('ride:matched', (info)=>{
     const label = info.negotiationLabel || 'fare';
     document.getElementById('tripCarInfo').innerHTML = `${vehicleBits ? vehicleBits + ' · ' : ''}${info.vehiclePlate ? `<b>${info.vehiclePlate}</b> · ` : ''}${gettingPaid ? "You'll receive" : label.charAt(0).toUpperCase()+label.slice(1)+' agreed at'} ${currentCurrency} ${fmtUGX(info.price)}`;
     document.getElementById('tripStatusText').innerHTML = `<b>${info.counterpartName} is on the way</b> to your location.`;
+    document.getElementById('seatbeltBanner').classList.add('hidden');
     const codeBox = document.getElementById('tripCodeBox');
     if (info.startCode){
       document.getElementById('tripCodeValue').textContent = info.startCode;
@@ -1282,12 +1308,24 @@ socket.on('location:update', ({ lat, lng, from })=>{
 socket.on('trip:driverArrived', ({threadId})=>{
   if (!matchedInfo || matchedInfo.threadId !== threadId) return;
   document.getElementById('tripEta').textContent = 'Arrived';
+  speak(`Your driver has arrived. Check the number plate${matchedInfo.vehiclePlate ? ', ' + String(matchedInfo.vehiclePlate).split('').join(' ') : ''}, then give the driver your trip code.`);
   document.getElementById('tripStatusText').innerHTML = `<b>${matchedInfo.counterpartName} has arrived</b> at the pickup point.`;
   toast('Your driver has arrived');
 });
 
-socket.on('trip:started', ({threadId})=>{
+socket.on('trip:started', ({threadId, vehicleType})=>{
+  if (role === 'driver'){
+    if (vehicleType) RG.vehicleType = vehicleType;
+    speak(seatBeltMessage(vehicleType, true), { interrupt:true });
+    // Road guide comes on for the trip if the driver has used it before.
+    try{ if (!RG.on && localStorage.getItem('gofair_road_guide') === '1') rgStart(); }catch(e){}
+  }
   if (role === 'rider' && matchedInfo && matchedInfo.threadId === threadId){
+    const msg = seatBeltMessage(vehicleType, false);
+    speak(msg, { interrupt:true });
+    const banner = document.getElementById('seatbeltBanner');
+    banner.textContent = (vehicleType === 'motorcycle' ? '🪖 ' : '🔒 ') + msg.replace('Your trip has started. ', '');
+    banner.classList.remove('hidden');
     document.getElementById('tripCodeBox').classList.add('hidden');
     document.getElementById('tripEta').textContent = 'On trip';
     document.getElementById('tripStatusText').innerHTML = `<b>Trip started.</b> Enjoy your ride with ${escapeHtml(matchedInfo.counterpartName)}.`;
@@ -1349,6 +1387,247 @@ async function placeNameFor(lat, lng){
     return uniq.length ? uniq.slice(0,3).join(', ') : (d.display_name || '').split(',').slice(0,3).join(',');
   }catch(e){ return null; }
 }
+
+// =================== Voice + Road Guide ===================
+// Speech uses the phone's built-in voice (no internet needed for the
+// voice itself). Some phones (iPhones especially) only allow speech after
+// the person has tapped something, so we "wake" the voice on the first tap.
+let speechReady = false;
+function primeSpeech(){
+  if (speechReady || !('speechSynthesis' in window)) return;
+  try{ const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); speechReady = true; }catch(e){}
+}
+document.addEventListener('click', primeSpeech, { capture:true });
+document.addEventListener('touchend', primeSpeech, { capture:true });
+
+let preferredVoice = null;
+function pickVoice(){
+  if (!('speechSynthesis' in window)) return null;
+  const voices = speechSynthesis.getVoices();
+  preferredVoice = voices.find(v=>/en[-_](KE|UG|ZA|NG|TZ|GB)/i.test(v.lang))
+    || voices.find(v=>/^en/i.test(v.lang)) || null;
+  return preferredVoice;
+}
+if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+
+function speak(text, { interrupt = false } = {}){
+  if (!('speechSynthesis' in window) || !text) return false;
+  try{
+    if (interrupt) speechSynthesis.cancel();
+    // Don't let alerts pile up: if two are already waiting, drop this one.
+    if (!interrupt && speechSynthesis.pending && speechSynthesis.speaking) return false;
+    const u = new SpeechSynthesisUtterance(text);
+    if (preferredVoice || pickVoice()) u.voice = preferredVoice;
+    u.lang = preferredVoice?.lang || 'en-GB';
+    u.rate = 0.95; u.pitch = 1; u.volume = 1;
+    speechSynthesis.speak(u);
+    return true;
+  }catch(e){ return false; }
+}
+
+// Seat belt / helmet reminder, spoken on both phones when the trip starts.
+function seatBeltMessage(vehicleType, forDriver){
+  const bike = vehicleType === 'motorcycle';
+  if (forDriver) return bike
+    ? 'Trip started. Make sure your passenger is wearing a helmet. Ride safely.'
+    : 'Trip started. Please remind your passenger to fasten their seat belt. Drive safely.';
+  return bike
+    ? 'Your trip has started. Please put on your helmet and hold on firmly. Have a safe ride.'
+    : 'Your trip has started. Please fasten your seat belt. Have a safe ride.';
+}
+
+// ---- Road Guide ----
+const RG = {
+  on: false, watchId: null, last: null, heading: null, speedKmh: 0,
+  points: [], live: [], tile: null, lastFetch: 0,
+  announced: new Map(), lastSpeedWarn: 0, vehicleType: 'car', askedVote: new Set()
+};
+const RG_RULES = {
+  school:         { within: 350, cooldownMin: 15, say: p => `School ahead${p.name ? ', ' + p.name : ''}. Slow down and watch out for children.` },
+  hump:           { within: 200, cooldownMin: 10, say: p => `Speed hump ahead${distWords(p.d)}. Slow down.` },
+  speed_camera:   { within: 450, cooldownMin: 15, say: p => `Speed camera ahead${distWords(p.d)}. Check your speed.` },
+  rail_crossing:  { within: 300, cooldownMin: 15, say: p => `Railway crossing ahead${distWords(p.d)}. Look both ways.` },
+  hospital:       { within: 300, cooldownMin: 20, say: p => `Hospital ahead${p.name ? ', ' + p.name : ''}. Watch for ambulances and people crossing.` },
+  police_station: { within: 250, cooldownMin: 20, say: p => `Police station ahead${distWords(p.d)}.` },
+  place:          { within: null, cooldownMin: 45, say: p => `Approaching ${p.name}.` },
+  police:         { within: 900, cooldownMin: 20, say: p => `Traffic police reported ahead${distWords(p.d)}. Reported ${p.minutesAgo < 2 ? 'just now' : p.minutesAgo + ' minutes ago'}.` },
+  accident:       { within: 1200, cooldownMin: 20, say: p => `Accident reported ahead${distWords(p.d)}. Slow down and be careful.` },
+  hazard:         { within: 900, cooldownMin: 20, say: p => `Roadblock or hazard reported ahead${distWords(p.d)}. Slow down.` }
+};
+const PLACE_RANGE = { city: 2000, town: 1500, suburb: 700, village: 700, hamlet: 400 };
+const RG_ICONS = { school:'🏫', hump:'〰️', speed_camera:'📷', rail_crossing:'🚆', hospital:'🏥', police_station:'🚓', place:'📍', police:'👮', accident:'💥', hazard:'🚧' };
+
+function distWords(d){
+  if (d == null || d < 120) return '';
+  const r = d >= 1000 ? `${(Math.round(d/100)/10).toString().replace(/\.0$/,'')} kilometre${d >= 1500 ? 's' : ''}` : `${Math.round(d/50)*50} metres`;
+  return `, in about ${r}`;
+}
+function rgDist(a, b){
+  const R = 6371000, toRad = x=>x*Math.PI/180;
+  const dLat = toRad(b.lat-a.lat), dLng = toRad(b.lng-a.lng);
+  const x = Math.sin(dLat/2)**2 + Math.cos(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.sqrt(x));
+}
+function rgBearing(a, b){
+  const toRad = x=>x*Math.PI/180, toDeg = x=>x*180/Math.PI;
+  const y = Math.sin(toRad(b.lng-a.lng))*Math.cos(toRad(b.lat));
+  const x = Math.cos(toRad(a.lat))*Math.sin(toRad(b.lat)) - Math.sin(toRad(a.lat))*Math.cos(toRad(b.lat))*Math.cos(toRad(b.lng-a.lng));
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+function angleDiff(a, b){ const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; }
+
+function rgStatus(text){ const el = document.getElementById('rgStatus'); if (el) el.textContent = text; }
+function rgShowAlert(icon, text){
+  const el = document.getElementById('rgLastAlert');
+  if (!el) return;
+  el.innerHTML = `<span style="font-size:20px;">${icon}</span> ${escapeHtml(text)}`;
+  el.classList.remove('hidden');
+}
+
+async function rgFetchPoints(pos){
+  const tile = `${Math.round(pos.lat/0.02)}:${Math.round(pos.lng/0.02)}`;
+  const stale = Date.now() - RG.lastFetch > 120000; // refresh live reports every 2 minutes
+  if (tile === RG.tile && !stale) return;
+  RG.tile = tile; RG.lastFetch = Date.now();
+  try{
+    const res = await fetch(`/api/road/points?lat=${pos.lat.toFixed(5)}&lng=${pos.lng.toFixed(5)}`);
+    const data = await res.json();
+    if (Array.isArray(data.points)) RG.points = data.points;
+    if (Array.isArray(data.live)) RG.live = data.live;
+    rgStatus(`On · watching ${RG.points.length + RG.live.length} points near you`);
+  }catch(e){ rgStatus('On · could not load road points (no internet?) — will retry'); RG.lastFetch = 0; }
+}
+
+function rgOnPosition(p){
+  const pos = { lat: p.coords.latitude, lng: p.coords.longitude, at: Date.now() };
+  // Direction of travel: from the phone if it knows, otherwise from our last two positions.
+  if (RG.last){
+    const moved = rgDist(RG.last, pos);
+    if (moved >= 15){
+      RG.heading = rgBearing(RG.last, pos);
+      const secs = (pos.at - RG.last.at) / 1000;
+      if (secs > 0) RG.speedKmh = (moved / secs) * 3.6;
+      RG.last = pos;
+    }
+  } else RG.last = pos;
+  if (p.coords.heading != null && !isNaN(p.coords.heading) && (p.coords.speed || 0) > 1.5) RG.heading = p.coords.heading;
+  if (p.coords.speed != null && !isNaN(p.coords.speed)) RG.speedKmh = p.coords.speed * 3.6;
+
+  rgFetchPoints(pos);
+  rgCheck(pos);
+}
+
+function rgCheck(pos){
+  const moving = RG.speedKmh >= 8 && RG.heading != null;
+  const now = Date.now();
+  const candidates = [];
+  for (const p of [...RG.live, ...RG.points]){
+    const rule = RG_RULES[p.type]; if (!rule) continue;
+    if (p.type === 'place' && !p.name) continue;
+    const within = p.type === 'place' ? (PLACE_RANGE[p.placeKind] || 700) : rule.within;
+    const d = rgDist(pos, p);
+    if (d > within) continue;
+    const ahead = moving && angleDiff(RG.heading, rgBearing(pos, p)) <= (p.type === 'place' ? 60 : 40);
+    if (!ahead && d > 60) continue;
+    const lastSaid = RG.announced.get(p.id) || 0;
+    if (now - lastSaid < rule.cooldownMin * 60000) continue;
+    candidates.push({ ...p, d });
+  }
+  // Live reports and the closest hazards first; one announcement at a time.
+  candidates.sort((a, b)=> (b.live ? 1 : 0) - (a.live ? 1 : 0) || a.d - b.d);
+  const next = candidates[0];
+  if (next){
+    const text = RG_RULES[next.type].say(next);
+    // Without a voice on this phone, still show the alert on screen.
+    if (speak(text) || !('speechSynthesis' in window)){
+      RG.announced.set(next.id, now);
+      rgShowAlert(RG_ICONS[next.type] || '⚠️', text);
+      try{ navigator.vibrate && navigator.vibrate(150); }catch(e){}
+    }
+  }
+
+  // Passing a live report: ask (on screen, not by voice) whether it's still there.
+  for (const r of RG.live){
+    if (RG.askedVote.has(r.id)) continue;
+    if (rgDist(pos, r) < 80){ RG.askedVote.add(r.id); rgAskStillThere(r); break; }
+  }
+
+  // Speeding warning (like Yango): stricter near schools.
+  const nearSchool = RG.points.some(p=> p.type === 'school' && rgDist(pos, p) < 300);
+  const limit = nearSchool ? 40 : (RG.vehicleType === 'motorcycle' ? 60 : /truck/.test(RG.vehicleType) ? 70 : 80);
+  if (RG.speedKmh > limit + 5 && now - RG.lastSpeedWarn > 120000 && document.getElementById('rgSpeedWarn')?.checked){
+    RG.lastSpeedWarn = now;
+    const t = nearSchool ? 'You are near a school. Please slow down.' : `You are driving at about ${Math.round(RG.speedKmh)} kilometres per hour. Please slow down.`;
+    speak(t); rgShowAlert('🐢', t);
+  }
+}
+
+function rgAskStillThere(r){
+  const box = document.getElementById('rgVote');
+  if (!box) return;
+  box.innerHTML = `<span>${RG_ICONS[r.type] || '⚠️'} Is the ${r.type === 'police' ? 'traffic police' : r.type === 'accident' ? 'accident' : 'hazard'} still there?</span>
+    <button class="chip-btn" data-v="1">Yes</button><button class="chip-btn" data-v="0">No, it's gone</button>`;
+  box.classList.remove('hidden');
+  const done = ()=> box.classList.add('hidden');
+  box.querySelectorAll('[data-v]').forEach(b=> b.onclick = async ()=>{
+    done();
+    try{
+      await fetch(`/api/road/report/${r.id}/vote`, { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${driverToken}`}, body: JSON.stringify({ stillThere: b.dataset.v === '1' }) });
+      toast('Thanks — other drivers will see this');
+    }catch(e){}
+  });
+  setTimeout(done, 25000);
+}
+
+function rgStart(){
+  if (RG.on) return;
+  if (!navigator.geolocation){ toast('This phone has no GPS access'); return; }
+  RG.on = true;
+  try{ localStorage.setItem('gofair_road_guide', '1'); }catch(e){}
+  primeSpeech();
+  speak('Road guide is on. I will tell you about schools, speed humps, towns and police reports ahead.', { interrupt:true });
+  rgStatus('On · finding your location…');
+  RG.watchId = navigator.geolocation.watchPosition(rgOnPosition,
+    (err)=>{
+      if (err && err.code === 1) rgStatus('Off · location is blocked — allow location access for GoFair in your phone settings');
+      else if (!RG.last) rgStatus('On · waiting for GPS signal…');
+    },
+    { enableHighAccuracy:true, maximumAge:3000 });
+  rgRenderToggle();
+}
+function rgStop(){
+  RG.on = false;
+  try{ localStorage.setItem('gofair_road_guide', '0'); }catch(e){}
+  if (RG.watchId !== null){ navigator.geolocation.clearWatch(RG.watchId); RG.watchId = null; }
+  try{ speechSynthesis.cancel(); }catch(e){}
+  rgStatus('Off');
+  rgRenderToggle();
+}
+function rgRenderToggle(){
+  const b = document.getElementById('btnRoadGuide');
+  if (!b) return;
+  b.textContent = RG.on ? '🔊 Road guide is ON — tap to turn off' : '🔇 Turn on road guide (spoken alerts)';
+  b.classList.toggle('btn-primary', !RG.on);
+  b.classList.toggle('btn-outline', RG.on);
+  document.getElementById('rgReportRow').classList.toggle('hidden', !RG.on);
+}
+document.getElementById('btnRoadGuide').onclick = ()=> RG.on ? rgStop() : rgStart();
+
+async function rgReport(type){
+  if (!RG.last){ toast('Waiting for GPS — try again in a moment'); return; }
+  try{
+    const res = await fetch('/api/road/report', {
+      method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${driverToken}`},
+      body: JSON.stringify({ type, lat: RG.last.lat, lng: RG.last.lng })
+    });
+    const data = await res.json().catch(()=>({}));
+    if (!res.ok){ toast(data.error || 'Could not send the report'); return; }
+    RG.askedVote.add(data.id);
+    RG.lastFetch = 0; // refresh so it shows straight away
+    toast(data.merged ? 'Confirmed — thanks! Other drivers are already warned.' : 'Reported — nearby GoFair drivers will be warned');
+  }catch(e){ toast('Could not send — check your internet'); }
+}
+document.querySelectorAll('[data-rgreport]').forEach(b=> b.onclick = ()=> rgReport(b.dataset.rgreport));
 
 let supportConfig = null;
 async function loadSupportConfig(){
@@ -1984,6 +2263,7 @@ socket.on('driver:status', (info)=>{
   if (role !== 'driver') return;
   if (info.status === 'unauthenticated'){ driverLogout(); return; }
   myDriverCategory = info.serviceCategory || myDriverCategory;
+  document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
