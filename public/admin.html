@@ -47,6 +47,12 @@
   .rate-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;}
   .rate-label{flex:1;min-width:160px;font-weight:600;font-size:14px;}
   .override-dot{width:8px;height:8px;border-radius:50%;background:var(--rust);display:inline-block;margin-left:6px;}
+  .fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:8px 0;}
+  .fgrid label{font-size:12px;font-weight:700;color:var(--ink-soft);}
+  .fgrid input,.fgrid select{display:block;width:100%;margin-top:3px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:13px;}
+  .codebox{background:#FFF7E6;border:2px dashed var(--amber);border-radius:10px;padding:10px;margin:8px 0;font-size:14px;}
+  table.st{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:8px;}
+  table.st td,table.st th{border-bottom:1px solid var(--line);padding:5px;text-align:left;}
   .rate-row input{width:90px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-family:inherit;font-size:13px;}
   .rate-row button{padding:6px 12px;border-radius:6px;border:1px solid var(--asphalt);background:var(--asphalt);color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;}
   .rate-row button.reset{background:#fff;color:var(--rust);border-color:var(--rust);}
@@ -69,6 +75,9 @@
       <button data-section="reports">Safety reports</button>
       <button data-section="selfies">Selfie checks</button>
       <button data-section="women">Women drivers</button>
+      <button data-section="scores">Driver scores</button>
+      <button data-section="promos">Promo codes</button>
+      <button data-section="biz">Business accounts</button>
       <button data-section="rates">Rates &amp; commission</button>
     </div>
 
@@ -117,6 +126,50 @@
       <p class="sub">Women providers who asked to receive requests from riders who want a woman driver. Check the registration selfie before confirming. Only confirmed providers see these requests.</p>
       <div id="womenList"></div>
       <div class="empty hidden" id="womenEmpty">No providers have asked yet.</div>
+    </div>
+
+    <div id="scoresSection" class="hidden">
+      <h1>Driver safety scores</h1>
+      <p class="sub">Last 60 days. Lowest first. Score drops for low ratings, cancelling after accepting, safety checks on their trips, customers asking for help and speeding warnings.</p>
+      <div id="scoreList"></div>
+    </div>
+
+    <div id="promosSection" class="hidden">
+      <h1>Promo codes</h1>
+      <p class="sub">GoFair pays the discount: the customer pays less and the discount is added to the driver's wallet (cash trips) or included in their payout (card / mobile money).</p>
+      <div class="card">
+        <div class="fgrid">
+          <label>Code<input id="pcCode" placeholder="WELCOME"></label>
+          <label>Type<select id="pcKind"><option value="amount">Fixed amount off</option><option value="percent">Percent off</option></select></label>
+          <label>Value<input id="pcValue" type="number" placeholder="e.g. 2000 or 20"></label>
+          <label>Max discount (for %)<input id="pcMax" type="number"></label>
+          <label>Country<select id="pcCountry"><option value="">All countries</option></select></label>
+          <label>Total uses allowed<input id="pcUses" type="number" placeholder="unlimited"></label>
+          <label>Uses per customer<input id="pcPer" type="number" value="1"></label>
+          <label>Expires<input id="pcExp" type="date"></label>
+          <label style="display:flex;gap:6px;align-items:center;margin-top:18px;"><input id="pcFirst" type="checkbox" style="width:auto;display:inline;margin:0;"> First trip only</label>
+        </div>
+        <div class="actions"><button class="btn-approve" id="pcSave">Save code</button></div>
+      </div>
+      <div id="promoList"></div>
+    </div>
+
+    <div id="bizSection" class="hidden">
+      <h1>Business accounts</h1>
+      <p class="sub">Organisations whose staff ride on the organisation's account. Drivers get the fare in their wallet; GoFair invoices the organisation each month. The manager signs in at <b>/business.html</b> with the account ID and access code.</p>
+      <div class="card">
+        <div class="fgrid">
+          <label>Organisation name<input id="bzName"></label>
+          <label>Country<select id="bzCountry"></select></label>
+          <label>Contact person<input id="bzContact"></label>
+          <label>Contact phone<input id="bzPhone"></label>
+          <label>Contact email<input id="bzEmail"></label>
+          <label>Monthly limit (optional)<input id="bzLimit" type="number"></label>
+        </div>
+        <div class="actions"><button class="btn-approve" id="bzCreate">Create account</button></div>
+        <div id="bzCodeOut"></div>
+      </div>
+      <div id="bizList"></div>
     </div>
 
     <div id="ratesSection" class="hidden">
@@ -255,6 +308,12 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     document.getElementById('ratesSection').classList.toggle('hidden', section!=='rates');
     document.getElementById('selfiesSection').classList.toggle('hidden', section!=='selfies');
     document.getElementById('womenSection').classList.toggle('hidden', section!=='women');
+    document.getElementById('scoresSection').classList.toggle('hidden', section!=='scores');
+    document.getElementById('promosSection').classList.toggle('hidden', section!=='promos');
+    document.getElementById('bizSection').classList.toggle('hidden', section!=='biz');
+    if (section === 'scores') loadScores();
+    if (section === 'promos') loadPromos();
+    if (section === 'biz') loadBiz();
     if (section === 'women') loadWomen();
     if (section === 'selfies') loadSelfieChecks();
     if (section === 'topups') loadTopups();
@@ -421,6 +480,70 @@ async function loadWomen(){
   });
 }
 
+const COUNTRIES = [['UG','Uganda'],['ZM','Zambia'],['MW','Malawi'],['BW','Botswana'],['ZW','Zimbabwe'],['RW','Rwanda'],['KE','Kenya'],['SS','South Sudan']];
+document.getElementById('pcCountry').insertAdjacentHTML('beforeend', COUNTRIES.map(([c,n])=>`<option value="${c}">${n}</option>`).join(''));
+document.getElementById('bzCountry').innerHTML = COUNTRIES.map(([c,n])=>`<option value="${c}">${n}</option>`).join('');
+const A = (url, opts={})=> fetch(url, { ...opts, headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`, ...(opts.headers||{}) } }).then(r=>r.json());
+const fmt = (n)=> Number(n||0).toLocaleString();
+
+async function loadScores(){
+  const wrap = document.getElementById('scoreList'); wrap.innerHTML = '<p class="sub">Calculating…</p>';
+  const d = await A('/api/admin/driver-scores');
+  wrap.innerHTML = (d.drivers || []).map(x=>`<div class="card"><div class="card-top"><div>
+      <div class="name">${escapeHtml(x.fullName)} — <span style="color:${x.score>=85?'#1E6B3A':x.score>=70?'#2F7A5E':x.score>=50?'#D97706':'#B42318'}">${x.score}/100 (${x.band})</span></div>
+      <div class="meta">${escapeHtml(x.phone)} · ${escapeHtml(x.country)} · ${escapeHtml(x.serviceCategory)}${x.vehiclePlate ? ' · ' + escapeHtml(x.vehiclePlate) : ''} · ${x.tripsCompleted} trips${x.rating ? ' · ' + x.rating + '★' : ''}</div></div></div>
+      ${x.parts.length ? '<div class="meta">' + x.parts.map(p=>`${p.points} · ${escapeHtml(p.label)}`).join('<br>') + '</div>' : ''}</div>`).join('') || '<p class="sub">No approved drivers yet.</p>';
+}
+
+async function loadPromos(){
+  const d = await A('/api/admin/promos');
+  document.getElementById('promoList').innerHTML = (d.promos || []).map(p=>`<div class="card"><div class="card-top"><div>
+      <div class="name">${escapeHtml(p.code)} — ${p.kind === 'percent' ? p.value + '% off' + (p.maxDiscount ? ' (max ' + fmt(p.maxDiscount) + ')' : '') : fmt(p.value) + ' off'}</div>
+      <div class="meta">${p.country || 'All countries'} · used ${p.uses}${p.maxUses ? '/' + p.maxUses : ''} times · ${p.perRider} per customer${p.firstRideOnly ? ' · first trip only' : ''}${p.expiresAt ? ' · expires ' + new Date(p.expiresAt).toLocaleDateString() : ''} · GoFair has paid ${fmt(p.totalDiscount)}</div></div>
+      <span class="badge ${p.active ? 'approved' : 'rejected'}">${p.active ? 'active' : 'off'}</span></div>
+      <div class="actions"><button class="${p.active ? 'btn-reject' : 'btn-approve'}" data-pctoggle="${escapeHtml(p.code)}">${p.active ? 'Turn off' : 'Turn on'}</button></div></div>`).join('') || '<p class="sub">No promo codes yet.</p>';
+  document.querySelectorAll('[data-pctoggle]').forEach(b=> b.onclick = async ()=>{
+    const p = d.promos.find(x=>x.code===b.dataset.pctoggle);
+    await A('/api/admin/promos', { method:'POST', body: JSON.stringify({ ...p, expiresAt: p.expiresAt ? new Date(p.expiresAt).toISOString().slice(0,10) : '', active: !p.active }) });
+    loadPromos();
+  });
+}
+document.getElementById('pcSave').onclick = async ()=>{
+  const v = id=> document.getElementById(id).value;
+  const r = await A('/api/admin/promos', { method:'POST', body: JSON.stringify({ code: v('pcCode'), kind: v('pcKind'), value: v('pcValue'), maxDiscount: v('pcMax'), country: v('pcCountry'), maxUses: v('pcUses'), perRider: v('pcPer'), expiresAt: v('pcExp'), firstRideOnly: document.getElementById('pcFirst').checked }) });
+  if (r.error) return alert(r.error);
+  loadPromos();
+};
+
+async function loadBiz(){
+  const d = await A('/api/admin/businesses');
+  const wrap = document.getElementById('bizList');
+  wrap.innerHTML = (d.businesses || []).map(b=>`<div class="card"><div class="card-top"><div>
+      <div class="name">${escapeHtml(b.name)}</div>
+      <div class="meta">Account ID: <b>${escapeHtml(b.id)}</b> · ${escapeHtml(b.country)} · ${b.staff} staff · this month ${fmt(b.monthSpent)}${b.monthlyLimit ? ' of ' + fmt(b.monthlyLimit) : ''}</div>
+      <div class="meta">${escapeHtml(b.contactName || '')} ${escapeHtml(b.contactPhone || '')} ${escapeHtml(b.contactEmail || '')}</div></div>
+      <span class="badge ${b.active ? 'approved' : 'rejected'}">${b.active ? 'active' : 'paused'}</span></div>
+      <div class="actions"><button class="btn-approve" data-bzst="${b.id}">This month's statement</button><button class="btn-approve" data-bzcode="${b.id}">New access code</button><button class="btn-reject" data-bzact="${b.id}|${b.active ? 0 : 1}">${b.active ? 'Pause' : 'Re-activate'}</button></div>
+      <div data-bzout="${b.id}"></div></div>`).join('') || '<p class="sub">No business accounts yet.</p>';
+  wrap.querySelectorAll('[data-bzcode]').forEach(b=> b.onclick = async ()=>{
+    if (!confirm('Make a new access code? The old one stops working.')) return;
+    const r = await A(`/api/admin/businesses/${b.dataset.bzcode}/reset-code`, { method:'POST' });
+    wrap.querySelector(`[data-bzout="${b.dataset.bzcode}"]`).innerHTML = `<div class="codebox">New access code: <b>${escapeHtml(r.code)}</b> — give it to the manager. It won't be shown again.</div>`;
+  });
+  wrap.querySelectorAll('[data-bzact]').forEach(b=> b.onclick = async ()=>{ const [id, on] = b.dataset.bzact.split('|'); await A(`/api/admin/businesses/${id}/active`, { method:'POST', body: JSON.stringify({ active: on === '1' }) }); loadBiz(); });
+  wrap.querySelectorAll('[data-bzst]').forEach(b=> b.onclick = async ()=>{
+    const st = await A(`/api/admin/businesses/${b.dataset.bzst}/statement`);
+    wrap.querySelector(`[data-bzout="${b.dataset.bzst}"]`).innerHTML = st.trips.length ? `<table class="st"><tr><th>Date</th><th>Staff</th><th>From → To</th><th>Amount</th></tr>${st.trips.map(t=>`<tr><td>${new Date(t.at).toLocaleDateString()}</td><td>${escapeHtml(t.staff || '')}</td><td>${escapeHtml(t.from || '')} → ${escapeHtml(t.to || '')}</td><td>${fmt(t.amount)}</td></tr>`).join('')}<tr><th colspan="3">Total ${st.month}</th><th>${st.currency || ''} ${fmt(st.total)}</th></tr></table>` : '<p class="sub">No rides this month.</p>';
+  });
+}
+document.getElementById('bzCreate').onclick = async ()=>{
+  const v = id=> document.getElementById(id).value;
+  const r = await A('/api/admin/businesses', { method:'POST', body: JSON.stringify({ name: v('bzName'), country: v('bzCountry'), contactName: v('bzContact'), contactPhone: v('bzPhone'), contactEmail: v('bzEmail'), monthlyLimit: v('bzLimit') }) });
+  if (r.error) return alert(r.error);
+  document.getElementById('bzCodeOut').innerHTML = `<div class="codebox">Account created.<br>Account ID: <b>${escapeHtml(r.id)}</b><br>Access code: <b>${escapeHtml(r.code)}</b><br>Give both to the manager — they sign in at <b>${location.origin}/business.html</b>. The code won't be shown again.</div>`;
+  loadBiz();
+};
+
 async function loadReports(){
   const res = await fetch('/api/admin/support-reports?status=open', { headers:{Authorization:`Bearer ${adminToken}`} });
   if (res.status === 401){ sessionStorage.removeItem('gofair_admin_token'); show('gate'); return; }
@@ -439,7 +562,7 @@ function renderReports(list){
       <div>
         <div class="name">${r.reporter_role === 'driver' ? 'Driver' : 'Rider'}${r.reporter_phone ? ' · ' + escapeHtml(r.reporter_phone) : ''}</div>
         <div class="topup-ref" style="margin:6px 0;">${escapeHtml(r.message).replace(/\[recording:[^\]]+\]/, '')}</div>
-        ${(r.message.match(/\[recording:([\w-]+)\]/) || [])[1] ? `<audio controls preload="none" style="width:100%;margin:6px 0;" src="/api/admin/recordings/${r.message.match(/\[recording:([\w-]+)\]/)[1]}?token=${encodeURIComponent(adminToken)}"></audio>` : ''}
+        ${(r.message.match(/\[recording:([\w-]+)\]/) || [])[1] ? (/DASHCAM/.test(r.message) ? `<video controls preload="none" style="width:100%;margin:6px 0;border-radius:8px;" src="/api/admin/recordings/${r.message.match(/\[recording:([\w-]+)\]/)[1]}?token=${encodeURIComponent(adminToken)}"></video>` : `<audio controls preload="none" style="width:100%;margin:6px 0;" src="/api/admin/recordings/${r.message.match(/\[recording:([\w-]+)\]/)[1]}?token=${encodeURIComponent(adminToken)}"></audio>`) : ''}
         <div class="topup-ref">${new Date(Number(r.ts)).toLocaleString()}</div>
       </div>
       <div class="actions" style="margin-top:0;">

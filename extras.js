@@ -41,7 +41,7 @@ async function riderStats(phone) {
 
 // ---------------- Trip audio recordings ----------------
 
-const MAX_RECORDING_BYTES = 25 * 1024 * 1024; // ~3.5 hours at 16 kbps
+const MAX_RECORDING_BYTES = 60 * 1024 * 1024; // ~3.5 h of audio, or ~1 h of low-resolution dashcam video
 
 async function saveRecording({ threadId, role, phone, driverId, mime, data, seconds }) {
   const id = newId('rec');

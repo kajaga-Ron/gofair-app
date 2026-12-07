@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoFair for Business</title>
+<style>
+  :root{ --asphalt:#1C1F26; --paper:#F7F4EE; --paper-dim:#EAE6DC; --amber:#F2A93B; --teal:#2F7A5E; --rust:#C1442B; --ink:#1C1F26; --ink-soft:#6B6F76; --line:rgba(28,31,38,0.12); }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--paper-dim);color:var(--ink);}
+  header{background:var(--asphalt);color:#fff;padding:16px 20px;}
+  header b{font-size:20px;} header b span{color:var(--amber);}
+  header small{display:block;color:#C9CCD2;margin-top:2px;}
+  .wrap{max-width:860px;margin:0 auto;padding:20px;}
+  .card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 1px 3px rgba(0,0,0,.06);}
+  h2{font-size:17px;margin:0 0 8px;}
+  .sub{color:var(--ink-soft);font-size:13.5px;}
+  label{display:block;font-size:12.5px;font-weight:700;color:var(--ink-soft);margin:8px 0;}
+  input,select{display:block;width:100%;margin-top:4px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:15px;font-family:inherit;}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;}
+  button,.btn{background:var(--amber);color:var(--ink);border:none;border-radius:10px;padding:10px 16px;font-weight:800;font-size:14px;cursor:pointer;font-family:inherit;text-decoration:none;display:inline-block;}
+  .btn-out{background:#fff;border:1.5px solid var(--line);}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;}
+  .stat{background:var(--paper);border-radius:12px;padding:12px;}
+  .stat b{display:block;font-size:22px;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  td,th{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top;}
+  .hidden{display:none!important;}
+  .err{color:var(--rust);font-weight:700;font-size:13.5px;}
+  .link{background:none;border:none;color:var(--rust);font-weight:700;padding:0;font-size:13px;}
+</style>
+</head>
+<body>
+<header><b>Go<span>Fair</span> for Business</b><small id="orgName">Rides for your staff, one monthly statement</small></header>
+<div class="wrap">
+  <div class="card" id="loginCard">
+    <h2>Sign in</h2>
+    <p class="sub">Use the account ID and access code GoFair gave you.</p>
+    <label>Account ID<input id="accId" placeholder="biz_…" autocomplete="username"></label>
+    <label>Access code<input id="accCode" placeholder="8 characters" autocomplete="current-password"></label>
+    <button id="btnLogin">Sign in</button> <span class="err" id="loginErr"></span>
+  </div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <h2>This month</h2>
+      <div class="stats">
+        <div class="stat"><span class="sub">Spent</span><b id="stSpent">–</b></div>
+        <div class="stat"><span class="sub">Rides</span><b id="stTrips">–</b></div>
+        <div class="stat"><span class="sub">Monthly limit</span><b id="stLimit">–</b></div>
+        <div class="stat"><span class="sub">Staff</span><b id="stStaff">–</b></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Staff who can ride on this account</h2>
+      <p class="sub">They tick "Charge to <span class="orgN"></span>" in GoFair when they request a ride. They don't pay the driver.</p>
+      <div class="row">
+        <label>Name<input id="sName"></label>
+        <label>Phone<input id="sPhone" type="tel" placeholder="e.g. 0772 123 456"></label>
+        <label>Max per ride (optional)<input id="sMax" type="number"></label>
+      </div>
+      <button id="btnAddStaff">Add staff member</button> <span class="err" id="staffErr"></span>
+      <table style="margin-top:12px;"><thead><tr><th>Name</th><th>Phone</th><th>Max per ride</th><th></th></tr></thead><tbody id="staffBody"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h2>Statement</h2>
+      <div class="row" style="align-items:end;">
+        <label>Month<input id="stMonth" type="month"></label>
+        <div><button id="btnLoadSt">Show</button> <a class="btn btn-out" id="csvLink" href="#">⬇ Download CSV</a></div>
+      </div>
+      <div id="stOut" style="margin-top:10px;"></div>
+    </div>
+    <button class="btn-out" id="btnLogout">Sign out</button>
+  </div>
+</div>
+<script>
+let token = localStorage.getItem('gofair_biz_token') || '';
+let me = null;
+const esc = (s)=> String(s == null ? '' : s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (n)=> Number(n || 0).toLocaleString();
+const api = (url, opts={})=> fetch(url, { ...opts, headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + token } }).then(async r=>{ const j = await r.json().catch(()=>({})); if (r.status === 401){ logout(); } return j; });
+
+document.getElementById('btnLogin').onclick = async ()=>{
+  const r = await (await fetch('/api/business/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ accountId: document.getElementById('accId').value, code: document.getElementById('accCode').value }) })).json();
+  if (r.error){ document.getElementById('loginErr').textContent = r.error; return; }
+  token = r.token; localStorage.setItem('gofair_biz_token', token); load();
+};
+function logout(){ token = ''; localStorage.removeItem('gofair_biz_token'); document.getElementById('app').classList.add('hidden'); document.getElementById('loginCard').classList.remove('hidden'); }
+document.getElementById('btnLogout').onclick = logout;
+
+async function load(){
+  me = await api('/api/business/me');
+  if (!me || me.error) return;
+  document.getElementById('loginCard').classList.add('hidden');
+  document.getElementById('app').classList.remove('hidden');
+  document.getElementById('orgName').textContent = me.name;
+  document.querySelectorAll('.orgN').forEach(e=> e.textContent = me.name);
+  document.getElementById('stSpent').textContent = `${me.currency} ${fmt(me.spent)}`;
+  document.getElementById('stTrips').textContent = me.trips;
+  document.getElementById('stLimit').textContent = me.monthlyLimit ? `${me.currency} ${fmt(me.monthlyLimit)}` : 'None';
+  document.getElementById('stStaff').textContent = me.staff.length;
+  document.getElementById('staffBody').innerHTML = me.staff.map(s=>`<tr><td>${esc(s.name || '')}</td><td>${esc(s.phone)}</td><td>${s.perTripLimit ? me.currency + ' ' + fmt(s.perTripLimit) : '—'}</td><td><button class="link" data-rm="${esc(s.phone)}">Remove</button></td></tr>`).join('') || '<tr><td colspan="4" class="sub">No staff added yet.</td></tr>';
+  document.querySelectorAll('[data-rm]').forEach(b=> b.onclick = async ()=>{ if (!confirm('Remove this person from the account?')) return; await api('/api/business/staff/' + encodeURIComponent(b.dataset.rm), { method:'DELETE' }); load(); });
+  const m = document.getElementById('stMonth'); if (!m.value) m.value = new Date().toISOString().slice(0,7);
+  loadStatement();
+}
+document.getElementById('btnAddStaff').onclick = async ()=>{
+  const r = await api('/api/business/staff', { method:'POST', body: JSON.stringify({ name: document.getElementById('sName').value, phone: document.getElementById('sPhone').value, perTripLimit: document.getElementById('sMax').value }) });
+  document.getElementById('staffErr').textContent = r.error || '';
+  if (!r.error){ ['sName','sPhone','sMax'].forEach(id=> document.getElementById(id).value = ''); load(); }
+};
+async function loadStatement(){
+  const month = document.getElementById('stMonth').value;
+  document.getElementById('csvLink').href = `/api/business/statement?format=csv&month=${month}&token=${encodeURIComponent(token)}`;
+  const st = await api('/api/business/statement?month=' + month);
+  document.getElementById('stOut').innerHTML = st.trips && st.trips.length
+    ? `<table><thead><tr><th>Date</th><th>Staff</th><th>From → To</th><th>Driver</th><th>Amount</th></tr></thead><tbody>${st.trips.map(t=>`<tr><td>${new Date(t.at).toLocaleString([], { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' })}</td><td>${esc(t.staff)}<br><span class="sub">${esc(t.phone)}</span></td><td>${esc(t.from)} → ${esc(t.to)}${t.km ? '<br><span class="sub">' + t.km + ' km</span>' : ''}</td><td>${esc(t.driver)}</td><td>${esc(t.currency)} ${fmt(t.amount)}</td></tr>`).join('')}
+       <tr><th colspan="4">Total for ${esc(st.month)}</th><th>${esc(st.currency || '')} ${fmt(st.total)}</th></tr></tbody></table>`
+    : '<p class="sub">No rides in this month.</p>';
+}
+document.getElementById('btnLoadSt').onclick = loadStatement;
+if (token) load();
+</script>
+</body>
+</html>

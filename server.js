@@ -35,6 +35,9 @@ const bookings = require('./bookings');
 const push = require('./push');
 const selfiecheck = require('./selfiecheck');
 const trust = require('./trust');
+const growth = require('./growth');
+const business = require('./business');
+const intercity = require('./intercity');
 const auth = require('./auth');
 const sms = require('./sms');
 
@@ -230,6 +233,7 @@ app.post('/api/push/subscribe', async (req, res) => {
 app.post('/api/push/driver-state', requireDriver, async (req, res) => {
   const { online, lat, lng } = req.body || {};
   await push.setDriverState(req.driver.id, { online, lat: Number(lat), lng: Number(lng) }).catch(() => {});
+  if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) driverLivePos.set(req.driver.id, { lat: Number(lat), lng: Number(lng), at: Date.now() });
   res.json({ ok: true });
 });
 
@@ -291,7 +295,7 @@ app.get('/api/driver/demand', requireDriver, async (req, res) => {
     cells.set(key, c);
   };
   for (const r of requests.values()) {
-    if (r.status === 'open' && r.country === d.country && cats.includes(r.serviceCategory || 'ride') && r.pickup) add(Number(r.pickup.lat), Number(r.pickup.lng), 3, true);
+    if (r.status === 'open' && r.country === d.country && cats.includes(r.serviceCategory || 'ride') && r.pickup) { const pl = latLngOf(r.pickup); if (pl) add(pl.lat, pl.lng, 3, true); }
   }
   const since = Date.now() - 14 * 86400000;
   const { rows } = await pool.query(
@@ -306,6 +310,153 @@ app.get('/api/driver/demand', requireDriver, async (req, res) => {
   useRows.forEach(t => add(Number(t.pickup_lat), Number(t.pickup_lng), 1, false));
   const list = [...cells.values()].sort((a, b) => b.weight - a.weight).slice(0, 60);
   res.json({ cells: list, basis: nearHour.length >= 5 ? 'time' : 'all', openNow: list.reduce((n, c) => n + c.open, 0), trips: useRows.length });
+});
+
+// ---------------- Waiting information for riders ----------------
+// How many providers are online near the pickup, and how long requests
+// have recently taken to be accepted in this country and service.
+app.get('/api/rider/wait-info', async (req, res) => {
+  const { country, category = 'ride', vehicleType } = req.query;
+  const point = { lat: Number(req.query.lat), lng: Number(req.query.lng) };
+  const room = io.sockets.adapter.rooms.get(driverRoom(country, category, vehicleType || 'motorcycle'));
+  const sids = room ? [...room] : [];
+  let near = 0, located = 0;
+  for (const sid of sids) {
+    const did = io.sockets.sockets.get(sid)?.data?.driverId;
+    const pos = did && driverLivePos.get(did);
+    if (!pos || Date.now() - pos.at > 15 * 60000) continue;
+    located++;
+    if (Number.isFinite(point.lat) && growth.meters(pos, point) <= 5000) near++;
+  }
+  const recent = matchTimes.filter(m => m.country === country && m.category === category && Date.now() - m.at < 7 * 86400000).map(m => m.minutes).sort((a, b) => a - b);
+  const median = recent.length >= 3 ? recent[Math.floor(recent.length / 2)] : null;
+  res.json({ online: sids.length, nearby: located ? near : null, typicalMinutes: median != null ? Math.max(1, Math.round(median)) : null, samples: recent.length });
+});
+
+// ---------------- Promo codes ----------------
+app.post('/api/rider/promo/check', async (req, res) => {
+  const { code, phone, country, fare } = req.body || {};
+  const r = await growth.checkPromo(code, phone, country, fare != null ? Number(fare) : null).catch(() => ({ error: 'Could not check the code.' }));
+  res.status(r.error ? 400 : 200).json(r);
+});
+app.get('/api/admin/promos', requireAdmin, async (req, res) => res.json({ promos: await growth.listPromos() }));
+app.post('/api/admin/promos', requireAdmin, async (req, res) => {
+  const r = await growth.savePromo(req.body || {});
+  res.status(r.error ? 400 : 200).json(r);
+});
+
+// ---------------- Driver safety score ----------------
+app.get('/api/driver/score', requireDriver, async (req, res) => res.json(await growth.driverScore(req.driver.id)));
+app.get('/api/admin/driver-scores', requireAdmin, async (req, res) => {
+  const list = await drivers.listByStatus('approved');
+  const out = [];
+  for (const d of list.slice(0, 300)) {
+    const sc = await growth.driverScore(d.id).catch(() => null);
+    if (sc) out.push({ id: d.id, fullName: d.fullName, phone: d.phone, country: d.country, serviceCategory: d.serviceCategory, vehiclePlate: d.vehiclePlate, ...sc });
+  }
+  out.sort((a, b) => a.score - b.score);
+  res.json({ drivers: out });
+});
+
+// ---------------- Business accounts ----------------
+app.get('/api/rider/business', async (req, res) => {
+  const b = await business.forRider(req.query.phone, req.query.country).catch(() => null);
+  res.json({ business: b });
+});
+app.get('/api/admin/businesses', requireAdmin, async (req, res) => res.json({ businesses: await business.listBusinesses() }));
+app.post('/api/admin/businesses', requireAdmin, async (req, res) => {
+  const r = await business.createBusiness(req.body || {});
+  res.status(r.error ? 400 : 200).json(r);
+});
+app.post('/api/admin/businesses/:id/reset-code', requireAdmin, async (req, res) => res.json(await business.resetCode(req.params.id)));
+app.post('/api/admin/businesses/:id/active', requireAdmin, async (req, res) => res.json(await business.setActive(req.params.id, !!req.body?.active)));
+app.get('/api/admin/businesses/:id/statement', requireAdmin, async (req, res) => res.json(await business.statement(req.params.id, req.query.month)));
+function requireBusiness(req, res, next) {
+  const bid = business.verifyToken((req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.query.token);
+  if (!bid) return res.status(401).json({ error: 'Please sign in again.' });
+  req.businessId = bid; next();
+}
+app.post('/api/business/login', async (req, res) => {
+  const r = await business.login(req.body?.accountId, req.body?.code);
+  res.status(r.error ? 401 : 200).json(r);
+});
+app.get('/api/business/me', requireBusiness, async (req, res) => {
+  const b = await business.getBusiness(req.businessId);
+  if (!b) return res.status(404).json({ error: 'Not found' });
+  res.json({ id: b.id, name: b.name, country: b.country, currency: config.getCountry(b.country).currency,
+    monthlyLimit: b.monthly_limit != null ? Number(b.monthly_limit) : null, ...(await business.spentThisMonth(b.id)), staff: await business.listStaff(b.id) });
+});
+app.post('/api/business/staff', requireBusiness, async (req, res) => {
+  const r = await business.addStaff(req.businessId, req.body || {});
+  res.status(r.error ? 400 : 200).json(r);
+});
+app.delete('/api/business/staff/:phone', requireBusiness, async (req, res) => res.json(await business.removeStaff(req.businessId, req.params.phone)));
+app.get('/api/business/statement', requireBusiness, async (req, res) => {
+  const st = await business.statement(req.businessId, req.query.month);
+  if (req.query.format !== 'csv') return res.json(st);
+  const esc = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['Date', 'Staff', 'Phone', 'From', 'To', 'Km', 'Driver', 'Amount', 'Currency', 'Trip ID'].join(',')]
+    .concat(st.trips.map(t => [new Date(t.at).toISOString().slice(0, 16).replace('T', ' '), t.staff, t.phone, t.from, t.to, t.km, t.driver, t.amount, t.currency, t.tripId].map(esc).join(',')))
+    .concat([['', '', '', '', '', '', 'TOTAL', st.total, st.currency || '', ''].map(esc).join(',')]);
+  res.set('Content-Type', 'text/csv; charset=utf-8');
+  res.set('Content-Disposition', `attachment; filename="gofair-statement-${st.month}.csv"`);
+  res.send(lines.join('\n'));
+});
+
+// ---------------- Intercity trips ----------------
+app.get('/api/intercity/search', async (req, res) => {
+  const country = req.query.country || config.DEFAULT_COUNTRY;
+  res.json({ trips: await intercity.search({ country, from: req.query.from, to: req.query.to, date: req.query.date }),
+    popular: await intercity.popularRoutes(country).catch(() => []) });
+});
+app.post('/api/intercity/trips/:id/book', async (req, res) => {
+  const { phone, name, seats, riderToken, country } = req.body || {};
+  if (auth.verificationRequired()) {
+    const proof = auth.verifyRiderToken(riderToken);
+    if (!proof || auth.canonicalPhone(proof.phone, country) !== auth.canonicalPhone(phone, country)) return res.status(401).json({ needVerification: true, error: 'Verify your phone number first.' });
+  }
+  const r = await intercity.book(req.params.id, { phone, name, seats }).catch(() => ({ error: 'Could not book — try again.' }));
+  if (r.error) return res.status(400).json(r);
+  const when = new Date(r.trip.departAt).toLocaleString('en-GB', { timeZone: config.getCountry(r.trip.country).timezone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  push.notifyDriver(r.driverId, { title: '🚌 New intercity booking', body: `${name || 'A rider'} booked ${seats} seat(s) ${r.trip.from} → ${r.trip.to}, ${when}`, url: '/?provider=1', tag: 'ic-' + req.params.id }).catch(() => {});
+  const sid = driverSocketsByDriverId.get(r.driverId);
+  if (sid) io.to(sid).emit('intercity:booked', { tripId: req.params.id, name, seats });
+  sms.sendSms([phone], `GoFair: ${seats} seat(s) booked ${r.trip.from} -> ${r.trip.to}, ${when}. Pay ${r.currency} ${r.total.toLocaleString()} to the driver. Meet at: ${r.trip.meetingPoint || 'see the app'}.`, r.trip.country).catch(() => {});
+  res.json(r);
+});
+app.get('/api/intercity/bookings', async (req, res) => res.json({ bookings: await intercity.riderBookings(String(req.query.phone || '')) }));
+app.post('/api/intercity/bookings/:id/cancel', async (req, res) => {
+  const r = await intercity.cancelBooking(req.params.id, req.body?.phone);
+  if (r.error) return res.status(400).json(r);
+  push.notifyDriver(r.driverId, { title: '🚌 Booking cancelled', body: `${r.seats} seat(s) freed on ${r.route}`, url: '/?provider=1' }).catch(() => {});
+  const sid = driverSocketsByDriverId.get(r.driverId);
+  if (sid) io.to(sid).emit('intercity:booked', {});
+  res.json(r);
+});
+app.post('/api/intercity/trips', requireDriver, async (req, res) => {
+  if (req.driver.status !== 'approved') return res.status(403).json({ error: 'Your account must be approved first.' });
+  const offers = await drivers.getAllOfferings(req.driver).catch(() => []);
+  if (!offers.some(o => o.category === 'ride' && o.subType !== 'motorcycle')) return res.status(403).json({ error: 'Intercity trips need a car or minibus registered on your GoFair account.' });
+  const r = await intercity.postTrip(req.driver, req.body || {}, config.getCountry(req.driver.country).currency);
+  res.status(r.error ? 400 : 200).json(r);
+});
+app.get('/api/intercity/mine', requireDriver, async (req, res) => res.json({ trips: await intercity.driverTrips(req.driver.id) }));
+app.post('/api/intercity/trips/:id/:action', requireDriver, async (req, res) => {
+  const action = req.params.action;
+  if (!['cancel', 'depart'].includes(action)) return res.status(404).end();
+  const r = await intercity.setTripStatus(req.driver.id, req.params.id, action === 'cancel' ? 'cancelled' : 'departed');
+  if (r.error) return res.status(400).json(r);
+  if (action === 'cancel') {
+    const phones = r.passengers.map(p => p.rider_phone);
+    if (phones.length) sms.sendSms(phones, `GoFair: Sorry — the driver cancelled the ${r.trip.from} -> ${r.trip.to} trip. Please book another one in the app.`, r.trip.country).catch(() => {});
+    phones.forEach(ph => push.notifyRider(ph, { title: 'Intercity trip cancelled', body: `${r.trip.from} → ${r.trip.to} was cancelled by the driver.`, url: '/' }).catch(() => {}));
+  } else if (r.fareTotal > 0) {
+    const rate = await drivers.getEffectiveCommissionRate('ride', 'car');
+    const c = await drivers.deductCommission(req.driver.id, r.fareTotal, rate);
+    r.commission = c.commission;
+    await broadcastWalletUpdate(req.driver.id, c.driver).catch(() => {});
+  }
+  res.json(r);
 });
 
 // ---------------- Rider photo check ----------------
@@ -702,16 +853,18 @@ app.post('/api/rider/fare/pay/initiate', async (req, res) => {
   const commissionRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
   const commission = Math.round(t.finalPrice * commissionRate * 100) / 100; // 2dp so USD fares (Zimbabwe) don't round commission to 0
 
+  if (t.business) return res.status(400).json({ error: `This ride is charged to ${t.business.name} — nothing to pay.` });
+  const due = amountDue(t);
   const payment = await drivers.createCardFarePayment({
     threadId, driverId: t.driverId, riderPhone, fareAmount: t.finalPrice, commission, currency
   });
 
   try {
     const result = await payments.flwInitiatePayment({
-      amount: t.finalPrice, currency, txRef: payment.id,
+      amount: due, currency, txRef: payment.id,
       customerPhone: riderPhone, customerName: riderName || 'Rider'
     });
-    res.json({ paymentId: payment.id, checkoutLink: result.link, simulated: !!result.simulated, amount: t.finalPrice, currency });
+    res.json({ paymentId: payment.id, checkoutLink: result.link, simulated: !!result.simulated, amount: due, currency });
   } catch (e) {
     await drivers.updateCardFarePayment(payment.id, { status: 'payout_failed', note: 'Could not start payment: ' + e.message });
     res.status(502).json({ error: 'Could not reach the payment provider. Please try again.' });
@@ -737,17 +890,19 @@ app.post('/api/rider/fare/mobile/initiate', async (req, res) => {
   const currency = config.getCountry(country).currency;
   const commissionRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
   const commission = Math.round(t.finalPrice * commissionRate * 100) / 100;
+  if (t.business) return res.status(400).json({ error: `This ride is charged to ${t.business.name} — nothing to pay.` });
+  const due = amountDue(t);
   const payment = await drivers.createCardFarePayment({ threadId, driverId: t.driverId, riderPhone, fareAmount: t.finalPrice, commission, currency });
   await drivers.updateCardFarePayment(payment.id, { method: provider });
   try {
     let result;
-    if (provider === 'momo') result = await payments.momoRequestToPay({ amount: t.finalPrice, phoneNumber: phone, externalId: payment.id, payerMessage: 'GoFair trip fare', payeeNote: 'GoFair trip', country });
-    else if (provider === 'airtel') result = await payments.airtelRequestToPay({ amount: t.finalPrice, phoneNumber: phone, reference: payment.id, country });
-    else result = await payments.mpesaRequestToPay({ amount: t.finalPrice, phoneNumber: phone, reference: payment.id });
+    if (provider === 'momo') result = await payments.momoRequestToPay({ amount: due, phoneNumber: phone, externalId: payment.id, payerMessage: 'GoFair trip fare', payeeNote: 'GoFair trip', country });
+    else if (provider === 'airtel') result = await payments.airtelRequestToPay({ amount: due, phoneNumber: phone, reference: payment.id, country });
+    else result = await payments.mpesaRequestToPay({ amount: due, phoneNumber: phone, reference: payment.id });
     await drivers.updateCardFarePayment(payment.id, { provider_ref: result.providerReferenceId });
     const dsid = driverSocketsByDriverId.get(t.driverId);
-    if (dsid) io.to(dsid).emit('trip:paymentPending', { threadId, method: MM_LABELS[provider], amount: t.finalPrice, currency });
-    res.json({ paymentId: payment.id, simulated: !!result.simulated, amount: t.finalPrice, currency, label: MM_LABELS[provider] });
+    if (dsid) io.to(dsid).emit('trip:paymentPending', { threadId, method: MM_LABELS[provider], amount: due, currency });
+    res.json({ paymentId: payment.id, simulated: !!result.simulated, amount: due, currency, label: MM_LABELS[provider] });
   } catch (e) {
     await drivers.updateCardFarePayment(payment.id, { status: 'failed', note: 'Could not start payment: ' + e.message });
     res.status(502).json({ error: 'Could not reach ' + MM_LABELS[provider] + '. Please try again or pay cash.' });
@@ -815,6 +970,7 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
         commissionRate: payment.fare_amount ? payment.commission / payment.fare_amount : null,
         paymentMethod: method, status: 'completed', createdAt: r?.createdAt
       });
+      await finishPromo(t, r?.country || t.country, { creditDriver: false }).catch(e => console.warn('promo', e.message));
       const driverSocketId = driverSocketsByDriverId.get(payment.driver_id);
       const receipt = tripReceipt({ ...t, finalPrice: payment.fare_amount }, { commission: payment.commission, paymentMethod: method, country: r?.country || t.country });
       const { commission: _c, driverKeeps: _k, ...riderReceipt } = receipt;
@@ -983,6 +1139,7 @@ async function smsTrustedContacts(t, message) {
 // "Is everything okay?" — reason 'stop' (not moving) or 'route' (far off the expected route).
 function sendSafetyCheck(t, reason) {
   const now = Date.now();
+  growth.driverEvent(t.driverId, reason === 'route' ? 'route' : 'stopped_alert').catch(() => {});
   const country = config.getCountry(t.country || config.DEFAULT_COUNTRY);
   const minutes = t.lastMove ? Math.round((now - t.lastMove.at) / 60000) : 0;
   const riderOnline = t.riderSocketId && io.sockets.sockets.get(t.riderSocketId);
@@ -1008,6 +1165,11 @@ async function raiseStoppedRideReport(t, reason) {
     `Rider: ${t.riderName || r?.riderName || ''} ${t.riderPhone || ''}. Trip ${t.id}.${pos}`;
   try { await drivers.createSupportReport({ reporterRole: 'rider', reporterPhone: t.riderPhone, threadId: t.id, message: msg }); }
   catch (e) { console.error('stopped-ride report failed', e); }
+  const kind = /CRASH/.test(reason) ? 'crash' : /need help/i.test(reason) ? 'help' : /route/i.test(reason) ? 'route' : 'stopped';
+  const at = t.lastDriverPos || latLngOf(t.pickup);
+  if (at) growth.recordIncident({ lat: at.lat, lng: at.lng, kind, country: t.country, threadId: t.id, driverId: t.driverId })
+    .then(() => growth.clearIncidentCache(t.country)).catch(() => {});
+  if (kind === 'help') growth.driverEvent(t.driverId, 'help').catch(() => {});
 }
 
 setInterval(() => {
@@ -1172,9 +1334,45 @@ function tripReceipt(t, { commission = null, paymentMethod = 'cash', country } =
     vehicle: [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ') || null,
     riderName: t.riderName || null, riderPhone: t.riderPhone || null,
     commission: commission != null ? Number(commission) : null,
-    driverKeeps: commission != null ? Math.round((total - Number(commission)) * 100) / 100 : null
+    driverKeeps: commission != null ? Math.round((total - Number(commission)) * 100) / 100 : null,
+    discount: t.promoApplied ? t.promoApplied.discount : 0, promoCode: t.promoApplied ? t.promoApplied.code : null,
+    businessName: t.business ? t.business.name : null,
+    toPay: t.business ? 0 : Math.max(0, Math.round((total - (t.promoApplied ? t.promoApplied.discount : 0)) * 100) / 100)
   };
 }
+
+// What the rider actually pays: fare minus any promo discount (GoFair pays the rest).
+function promoDiscountFor(t) {
+  if (!t.promo) return 0;
+  const fare = Number(t.finalPrice) || 0;
+  let d = t.promo.kind === 'percent' ? fare * t.promo.value / 100 : t.promo.value;
+  if (t.promo.maxDiscount != null) d = Math.min(d, t.promo.maxDiscount);
+  return Math.max(0, Math.min(fare, Math.round(d * 100) / 100));
+}
+function amountDue(t) { return t.business ? 0 : Math.max(0, Math.round(((Number(t.finalPrice) || 0) - promoDiscountFor(t)) * 100) / 100); }
+// Records the promo use; for cash trips GoFair adds the discount to the driver's wallet.
+async function finishPromo(t, country, { creditDriver }) {
+  if (!t.promo || t.business) return;
+  const discount = promoDiscountFor(t);
+  if (!(discount > 0)) return;
+  t.promoApplied = { code: t.promo.code, discount };
+  const currency = config.getCountry(country || config.DEFAULT_COUNTRY).currency;
+  await growth.redeemPromo({ code: t.promo.code, riderPhone: t.riderPhone, threadId: t.id, driverId: t.driverId, discount, currency });
+  await pool.query('UPDATE trips SET promo_code = $2, discount_amount = $3 WHERE thread_id = $1', [t.id, t.promo.code, discount]).catch(() => {});
+  if (creditDriver) {
+    await growth.creditWallet(t.driverId, discount, `GoFair promo ${t.promo.code} — paid for the customer's discount`, 'promo');
+    const d = await drivers.findById(t.driverId);
+    if (d) await broadcastWalletUpdate(t.driverId, d);
+  }
+}
+function latLngOf(p) {
+  if (!p) return null;
+  if (Array.isArray(p)) return { lat: Number(p[0]), lng: Number(p[1]) };
+  if (p.lat != null) return { lat: Number(p.lat), lng: Number(p.lng) };
+  return null;
+}
+const driverLivePos = new Map(); // driverId -> { lat, lng, at }
+const matchTimes = [];           // { country, category, minutes, at } — recent request → match times
 
 function requestPublicView(r) {
   return {
@@ -1184,6 +1382,7 @@ function requestPublicView(r) {
     country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
     riderStats: r.riderStats || null, stops: r.stops || [], passengerName: r.passenger ? r.passenger.name : null,
     womenOnly: !!r.womenOnly, pickupNote: r.pickupNote || null, riderPhotoVerified: !!r.riderPhotoVerified,
+    riskPickup: r.riskPickup || 0, riskDrop: r.riskDrop || 0, hasPromo: !!r.promo, businessName: r.business ? r.business.name : null,
     scheduledAt: r.scheduledAt || null
   };
 }
@@ -1565,6 +1764,18 @@ io.on('connection', (socket) => {
     const photo = await trust.riderPhotoStatus(r.riderPhone).catch(() => ({ verified: false }));
     r.riderPhotoVerified = !!photo.verified;
     if (trust.RIDER_SELFIE_REQUIRED && !r.riderPhotoVerified && category !== 'market') return ack && ack({ needSelfie: true });
+    if (data.business && category !== 'market') {
+      const b = await business.checkRide(r.riderPhone, country, Number(data.proposedFare) || 0).catch(() => ({ error: 'Could not check your business account.' }));
+      if (b.error) return ack && ack({ error: b.error });
+      r.business = { id: b.id, name: b.name };
+    } else if (data.promoCode && category !== 'market') {
+      const pc = await growth.checkPromo(data.promoCode, r.riderPhone, country, Number(data.proposedFare) || 0).catch(() => ({ error: 'Could not check the promo code.' }));
+      if (pc.error) return ack && ack({ error: pc.error });
+      r.promo = { code: pc.code, kind: pc.kind, value: pc.value, maxDiscount: pc.maxDiscount };
+    }
+    const pl = latLngOf(r.pickup), dl = latLngOf(r.drop);
+    r.riskPickup = await growth.areaRisk(country, pl).catch(() => 0);
+    r.riskDrop = await growth.areaRisk(country, dl).catch(() => 0);
 
     // Market is fundamentally different from every other category: the
     // item and its price are already fixed by a specific shop's
@@ -1742,6 +1953,11 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       t.pickup = r.pickup; t.drop = r.drop; t.stops = r.stops || [];
       t.pickupName = r.pickupName; t.dropName = r.dropName; t.km = r.km; t.createdAt = r.createdAt;
       t.passenger = r.passenger || null;
+      t.promo = r.promo || null; t.business = r.business || null;
+      if (r.createdAt) {
+        matchTimes.push({ country: r.country, category: r.serviceCategory || 'ride', minutes: (Date.now() - r.createdAt) / 60000, at: Date.now() });
+        if (matchTimes.length > 500) matchTimes.splice(0, matchTimes.length - 500);
+      }
     }
     const driverSocket = io.sockets.sockets.get(t.driverSocketId);
     if (driverSocket) t.driverId = driverSocket.data.driverId;
@@ -1762,7 +1978,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       pickup: r ? r.pickup : null,
       drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
       km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : [],
-      pickupNote: r ? r.pickupNote || null : null, riderPhotoVerified: !!(r && r.riderPhotoVerified && !t.passenger)
+      pickupNote: r ? r.pickupNote || null : null, riderPhotoVerified: !!(r && r.riderPhotoVerified && !t.passenger),
+      businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null
     });
     if (r) {
       if (t.passenger) {
@@ -1771,6 +1988,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       }
       io.to(r.riderSocketId).emit('ride:matched', {
         passenger: t.passenger || null,
+        businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null,
         startCode: t.startCode || null,
         threadId, price: finalPrice, role: 'rider', counterpartName: t.driverName,
         counterpartPhone: t.driverPhone,
@@ -1810,6 +2028,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     const resolvedBaseRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
     const ratingSummary = await ratings.getDriverRatingSummary(t.driverId);
     const commissionRate = ratings.applyRewardDiscount(resolvedBaseRate, ratingSummary);
+    // Business rides: the organisation pays, so GoFair puts the whole fare in the driver's wallet first.
+    if (t.business) await growth.creditWallet(t.driverId, t.finalPrice, `Business ride for ${t.business.name}`, 'business').catch(e => console.warn('business credit', e.message));
     const result = await drivers.deductCommission(t.driverId, t.finalPrice, commissionRate);
     if (!result.error) {
       socket.emit('wallet:update', await drivers.walletView(result.driver));
@@ -1824,8 +2044,10 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       currency: config.getCountry(country).currency,
       pickupName: r?.pickupName ?? t.pickupName, dropName: r?.dropName ?? t.dropName, pickup: r?.pickup ?? t.pickup, drop: r?.drop ?? t.drop, km: r?.km ?? t.km,
       finalPrice: t.finalPrice, commissionAmount: result.commission, commissionRate,
-      paymentMethod: 'cash', status: 'completed', createdAt: r?.createdAt ?? t.createdAt
+      paymentMethod: t.business ? 'business' : 'cash', status: 'completed', createdAt: r?.createdAt ?? t.createdAt
     });
+    if (t.business) pool.query('UPDATE trips SET business_id = $2 WHERE thread_id = $1', [threadId, t.business.id]).catch(() => {});
+    await finishPromo(t, country, { creditDriver: true }).catch(e => console.warn('promo', e.message));
 
     if (t.fromBooking) bookings.setStatus(t.fromBooking, 'completed').catch(() => {});
     if (t.passenger) pool.query('UPDATE trips SET passenger_name = $2 WHERE thread_id = $1', [threadId, t.passenger.name]).catch(() => {});
@@ -1838,7 +2060,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       }
     }).catch(e => console.warn('referral check failed', e.message));
 
-    const receipt = tripReceipt(t, { commission: result.commission, paymentMethod: 'cash', country });
+    const receipt = tripReceipt(t, { commission: result.commission, paymentMethod: t.business ? 'business' : 'cash', country });
+    socket.emit('wallet:update', await drivers.walletView(await drivers.findById(t.driverId)));
     socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver', serviceCategory: t.serviceCategory || 'ride', hasRider: !!t.riderPhone, receipt });
     if (t.riderSocketId) {
       const { commission: _c, driverKeeps: _k, ...riderReceipt } = receipt; // riders don't see GoFair's cut
@@ -1931,6 +2154,12 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     const other = who === 'rider' ? t.driverSocketId : t.riderSocketId;
     if (other) io.to(other).emit('trip:crashReported', { threadId, by: who });
     reply({ ok: true, contactsTexted: sms.sent || 0 });
+  });
+
+  // Driver's phone reports its own speeding warnings (counted in the safety score).
+  socket.on('driver:event', ({ kind }) => {
+    if (!socket.data.driverId || !['speeding'].includes(kind)) return;
+    growth.driverEvent(socket.data.driverId, kind).catch(() => {});
   });
 
   // Rider shares the trip with trusted contacts when it starts. With SMS
@@ -2144,6 +2373,9 @@ initSchema()
   .then(() => push.initPush().catch(e => console.warn('Push notifications unavailable:', e.message)))
   .then(() => selfiecheck.initSelfieChecks())
   .then(() => trust.initTrust())
+  .then(() => growth.initGrowth())
+  .then(() => business.initBusiness())
+  .then(() => intercity.initIntercity())
   .then(() => {
     server.listen(PORT, () => console.log(`GoFair server listening on port ${PORT}`));
   })
