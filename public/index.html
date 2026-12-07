@@ -44,11 +44,39 @@
   .suggest-list div:last-child{border-bottom:none;} .suggest-list div:hover{background:var(--paper-dim);}
   .fare-row{display:flex;align-items:center;gap:12px;margin-top:14px;}
   .vehicle-toggle{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;}
-  .category-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px;}
-  .category-card{border:1px solid var(--line);border-radius:14px;padding:20px 10px;text-align:center;cursor:pointer;background:#fff;font-family:inherit;}
-  .category-card:hover{border-color:var(--amber);}
-  .category-card .cat-icon{font-size:28px;display:block;margin-bottom:8px;}
-  .category-card .cat-label{font-weight:700;font-size:13.5px;}
+  .category-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;}
+  .category-card{--tint:#FFF6E5;--ring:var(--amber);border:1.5px solid transparent;border-radius:16px;padding:16px 10px 14px;text-align:center;cursor:pointer;background:var(--tint);font-family:inherit;transition:transform .12s ease, border-color .12s ease, box-shadow .12s ease;}
+  .category-card:hover,.category-card:focus-visible{border-color:var(--ring);box-shadow:0 4px 14px rgba(28,31,38,.08);}
+  .category-card:active{transform:scale(.98);}
+  .category-card .cat-icon{width:52px;height:52px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:26px;margin:0 auto 8px;box-shadow:0 2px 8px rgba(28,31,38,.08);}
+  .category-card .cat-label{font-weight:800;font-size:13.5px;color:var(--ink);display:block;}
+  .category-card .cat-hint{font-size:11.5px;color:var(--ink-soft);display:block;margin-top:2px;}
+  .category-card.featured{grid-column:1 / -1;display:flex;align-items:center;gap:14px;text-align:left;padding:14px 16px;background:linear-gradient(120deg,#F2A93B 0%,#F7C46C 100%);}
+  .category-card.featured .cat-icon{margin:0;width:56px;height:56px;font-size:28px;}
+  .category-card.featured .cat-label{font-size:16px;}
+  .category-card.featured .cat-hint{color:#4A3A1C;}
+  .cat-ride{--tint:#FFF3DC;--ring:#C77F16;} .cat-delivery{--tint:#E6F2EC;--ring:#2F7A5E;}
+  .cat-household{--tint:#E8EEF8;--ring:#3D5A99;} .cat-waste{--tint:#E9F3E1;--ring:#4C8A2E;}
+  .cat-gig{--tint:#F3E8F4;--ring:#8A4C91;} .cat-cargo{--tint:#FBE9E4;--ring:#C1442B;}
+  .cat-market{--tint:#FFF0E8;--ring:#D9692E;}
+  .hello-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+  .hello-row h2{margin-bottom:2px;}
+  .promise-strip{display:flex;gap:10px;align-items:center;background:var(--asphalt);color:var(--paper);border-radius:14px;padding:11px 14px;margin-top:12px;font-size:13px;line-height:1.35;}
+  .promise-strip b{color:var(--amber);}
+  .promise-strip .ps-icon{font-size:22px;flex:none;}
+  .welcome{position:fixed;inset:0;z-index:9500;background:var(--asphalt);display:flex;align-items:flex-end;justify-content:center;}
+  .welcome .w-inner{width:100%;max-width:480px;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:28px 22px calc(24px + env(safe-area-inset-bottom));box-sizing:border-box;background:radial-gradient(120% 70% at 85% 0%, rgba(242,169,59,.35) 0%, rgba(242,169,59,0) 60%), var(--asphalt);}
+  .welcome .w-brand{font-size:34px;font-weight:900;color:var(--paper);letter-spacing:-0.03em;margin-top:18vh;}
+  .welcome .w-brand span{color:var(--amber);}
+  .welcome .w-tag{color:var(--paper);font-size:22px;font-weight:800;line-height:1.25;margin:10px 0 8px;}
+  .welcome .w-sub{color:#B9BCC4;font-size:14px;line-height:1.5;margin:0;}
+  .welcome .w-points{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;}
+  .welcome .w-points span{background:rgba(255,255,255,.08);color:var(--paper);border-radius:999px;padding:6px 11px;font-size:12px;font-weight:700;}
+  .welcome .w-form{background:var(--paper);border-radius:18px;padding:16px;}
+  .welcome .w-form label{display:block;font-size:12px;font-weight:700;color:var(--ink-soft);margin:0 0 4px;}
+  .welcome .w-form input{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:15px;font-family:inherit;margin-bottom:10px;background:#fff;}
+  .welcome .w-form input:focus{outline:none;border-color:var(--amber);}
+  .welcome .w-note{font-size:11.5px;color:var(--ink-soft);margin:2px 0 0;text-align:center;}
   .btn-back-cat{background:none;border:none;color:var(--ink-soft);font-size:13px;font-weight:600;padding:0 0 10px;cursor:pointer;font-family:inherit;}
   .listing-card{display:flex;gap:12px;align-items:center;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px;background:#fff;cursor:pointer;}
   .listing-card:hover{border-color:var(--amber);}
@@ -200,8 +228,9 @@
     <div class="sheet-handle"></div>
 
     <div id="stepCategoryPicker">
-      <h2>What do you need?</h2>
-      <p class="sub">Choose what you're looking for today.</p>
+      <div class="hello-row"><h2 id="helloTitle">What do you need?</h2></div>
+      <p class="sub" style="margin-bottom:0;">Choose a service — then you name the price.</p>
+      <div class="promise-strip"><span class="ps-icon">🤝</span><div><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
       <div class="category-grid" id="categoryGrid"></div>
       <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:14px;">📜 My trips</button>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;">👥 Trusted contacts</button>
@@ -638,16 +667,53 @@ let pickup = null, drop = null;
 let currentFare = null, myRequestId = null, myThreads = {}; // rider's view of open threads by id
 let matchedInfo = null;
 let role = 'rider';
+// First visit: a welcome screen asks for name and phone (pop-up boxes are
+// blocked in some in-app browsers, e.g. links opened from Facebook).
 let myName = localStorage.getItem('gofair_name') || '';
-if (!myName) {
-  myName = prompt("Your name for this demo (shown to the other side):", "Guest" + Math.floor(Math.random()*900+100)) || "Guest";
-  localStorage.setItem('gofair_name', myName);
-}
 let myPhone = localStorage.getItem('gofair_rider_phone') || '';
-if (!myPhone) {
-  myPhone = prompt("Your phone number (used to keep your ride history fair — no verification needed):", "") || ('guest' + Math.floor(Math.random()*90000+10000));
-  localStorage.setItem('gofair_rider_phone', myPhone);
+const needsWelcome = !myName || !myPhone;
+if (!myName) myName = 'Guest' + Math.floor(Math.random()*900+100);
+if (!myPhone) myPhone = 'guest' + Math.floor(Math.random()*90000+10000);
+function showWelcome(){
+  const w = document.createElement('div');
+  w.className = 'welcome'; w.id = 'welcomeScreen';
+  w.innerHTML = `<div class="w-inner">
+    <div>
+      <div class="w-brand">Go<span>Fair</span></div>
+      <div class="w-tag">Name your price.<br>Get where you're going.</div>
+      <p class="w-sub">Rides, deliveries, cargo and local services — you say what's fair, nearby drivers and providers respond.</p>
+      <div class="w-points"><span>🤝 You set the fare</span><span>🛡️ Verified drivers</span><span>🔊 Safety built in</span></div>
+    </div>
+    <form class="w-form" id="welcomeForm" autocomplete="on">
+      <label for="wName">Your name</label>
+      <input id="wName" name="name" autocomplete="given-name" placeholder="e.g. Amina" required>
+      <label for="wPhone">Phone number</label>
+      <input id="wPhone" name="tel" type="tel" autocomplete="tel" placeholder="e.g. 0772 123 456" required>
+      <button class="btn btn-primary" type="submit" style="margin-top:4px;">Get started</button>
+      <p class="w-note">Your number lets drivers reach you and keeps your trip history.</p>
+    </form>
+  </div>`;
+  document.body.appendChild(w);
+  w.querySelector('#welcomeForm').onsubmit = (e)=>{
+    e.preventDefault();
+    const n = w.querySelector('#wName').value.trim(), p = w.querySelector('#wPhone').value.trim();
+    if (!n){ toast('Please enter your name'); return; }
+    if (p.replace(/\D/g,'').length < 9){ toast('Please enter a valid phone number'); return; }
+    myName = n; myPhone = p;
+    try{ localStorage.setItem('gofair_name', n); localStorage.setItem('gofair_rider_phone', p); }catch(err){}
+    w.remove();
+    if (typeof identify === 'function' && socket.connected) identify();
+    updateHello();
+  };
 }
+function updateHello(){
+  const h = document.getElementById('helloTitle');
+  let saved = null; try{ saved = localStorage.getItem('gofair_name'); }catch(e){}
+  if (h && saved) h.textContent = `Hi ${saved.split(' ')[0]} 👋 What do you need?`;
+}
+function onReady(fn){ document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : setTimeout(fn, 0); }
+if (needsWelcome) onReady(showWelcome);
+onReady(updateHello);
 let driverToken = localStorage.getItem('gofair_driver_token') || '';
 let myCountry = 'UG';
 let currentCurrency = 'UGX';
@@ -896,10 +962,11 @@ async function loadRiderCategories(){
   try{ riderCategoriesList = (await (await fetch('/api/config/categories')).json()).categories || []; }
   catch(e){ riderCategoriesList = []; }
   const grid = document.getElementById('categoryGrid');
+  const hints = { ride:'Boda or car, now or later', delivery:'Send a parcel across town', household:'Plumbers, cleaners & more', waste:'Pick-up & recycling', gig:'Errands and odd jobs', cargo:'Trucks with space to spare', market:'Order from nearby shops' };
   grid.innerHTML = riderCategoriesList.map(c => `
-    <button class="category-card" data-cat="${c.code}">
+    <button class="category-card cat-${c.code}${c.code === 'ride' ? ' featured' : ''}" data-cat="${c.code}">
       <span class="cat-icon">${CATEGORY_ICONS[c.code] || '❓'}</span>
-      <span class="cat-label">${c.label}</span>
+      <span><span class="cat-label">${c.label}</span>${hints[c.code] ? `<span class="cat-hint">${hints[c.code]}</span>` : ''}</span>
     </button>
   `).join('');
   grid.querySelectorAll('.category-card').forEach(btn=>{
