@@ -166,12 +166,19 @@ function metersFromSegment(p, a, b) {
 
 // Roads aren't straight, so the allowance is generous: at least 2 km, or
 // 60% of the trip's straight-line length for longer trips.
-function isOffRoute(pos, pickup, drop) {
+// With stops, the route is pickup → stop 1 → stop 2 → destination.
+function isOffRoute(pos, pickup, drop, stops = []) {
   if (!pickup || !drop) return false;
-  const a = { lat: pickup[0], lng: pickup[1] }, b = { lat: drop[0], lng: drop[1] };
-  const tripM = metersFromSegment(a, b, b); // straight-line trip length
+  const pts = [pickup, ...(stops || []).map(s => s.latlng || s), drop]
+    .filter(p => Array.isArray(p) && p.length === 2)
+    .map(p => ({ lat: p[0], lng: p[1] }));
+  let tripM = 0, nearest = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    tripM += metersFromSegment(pts[i], pts[i + 1], pts[i + 1]);
+    nearest = Math.min(nearest, metersFromSegment(pos, pts[i], pts[i + 1]));
+  }
   const allowance = Math.max(2000, tripM * 0.6);
-  return metersFromSegment(pos, a, b) > allowance;
+  return nearest > allowance;
 }
 
 module.exports = {

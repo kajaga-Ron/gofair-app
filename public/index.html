@@ -169,6 +169,22 @@
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
   .map-lite{background:#E8E4DA !important;}
+  .dot.stop{background:#3D5A99;} .route-lines .dot.s{background:#3D5A99;}
+  .pin-label.stop{background:#3D5A99;}
+  .stop-x{border:none;background:none;color:var(--ink-soft);font-size:15px;cursor:pointer;padding:0 2px;}
+  .when-toggle{display:flex;gap:6px;background:var(--paper-dim);border-radius:12px;padding:4px;margin:12px 0 0;}
+  .when-toggle button{flex:1;border:none;background:transparent;border-radius:9px;padding:9px;font-weight:800;font-size:13.5px;color:var(--ink-soft);cursor:pointer;font-family:inherit;}
+  .when-toggle button.active{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.1);}
+  .book-time{width:100%;box-sizing:border-box;border:1.5px solid var(--line);border-radius:12px;padding:11px;font-size:15px;font-family:inherit;background:#fff;margin-top:8px;}
+  .booking-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:10px;}
+  .booking-card .bk-top{display:flex;justify-content:space-between;gap:8px;align-items:center;}
+  .booking-card .bk-status{font-size:12px;font-weight:800;background:var(--paper-dim);border-radius:999px;padding:3px 9px;}
+  .booking-card.status-confirmed .bk-status,.booking-card.status-active .bk-status{background:#D9EFE3;color:var(--teal);}
+  .booking-card.status-expired .bk-status,.booking-card.status-cancelled .bk-status{background:#F6E1DC;color:var(--rust);}
+  .offer-entry{display:flex;gap:8px;margin-top:8px;align-items:stretch;}
+  .offer-entry input{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;font-size:15px;font-family:inherit;}
+  .offer-entry .btn{margin-top:0;width:auto;flex:none;padding:9px 16px;}
+  .offer-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px;}
   .rider-stats{display:inline-block;font-size:12px;font-weight:700;background:#F1F5F3;color:var(--teal);border-radius:999px;padding:2px 8px;margin-top:4px;}
   .rider-stats.new{background:#FFF6E5;color:var(--amber-deep);}
   .recording-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:9000;width:calc(100% - 24px);max-width:460px;background:var(--asphalt);color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25);}
@@ -232,9 +248,18 @@
       <p class="sub" style="margin-bottom:0;">Choose a service — then you name the price.</p>
       <div class="promise-strip"><span class="ps-icon">🤝</span><div><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
       <div class="category-grid" id="categoryGrid"></div>
-      <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:14px;">📜 My trips</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
+        <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:0;">📜 My trips</button>
+        <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;">📅 My bookings</button>
+      </div>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;">👥 Trusted contacts</button>
       <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> 📶 Data saver (for weak or expensive internet)</label>
+    </div>
+
+    <div id="stepBookings" class="hidden">
+      <button class="btn-back-cat" id="btnBackFromBookings">← Back</button>
+      <h2>My bookings</h2>
+      <div id="myBookingsList"></div>
     </div>
 
     <div id="stepMyTrips" class="hidden">
@@ -270,6 +295,8 @@
           <div class="suggest-list hidden" id="suggestDrop"></div>
         </div>
       </div>
+      <div id="stopsList"></div>
+      <button class="link-btn hidden" id="btnAddStop">+ Add a stop on the way</button>
       <div class="saved-row hidden" id="savedPlacesRow"></div>
       <div class="saved-row hidden" id="savePlaceRow">
         <span class="sub" style="margin:0;align-self:center;">Save destination as:</span>
@@ -286,6 +313,14 @@
         </div>
       </div>
       <div class="suggested-fare" id="suggestedFareNote">Set both points to see a suggested fare.</div>
+      <div class="when-toggle hidden" id="whenToggle">
+        <button data-when="now" class="active">🚀 Now</button>
+        <button data-when="later">📅 Later</button>
+      </div>
+      <div id="bookTimeWrap" class="hidden">
+        <input type="datetime-local" id="bookTime" class="book-time" aria-label="Pickup date and time">
+        <p class="sub" style="margin:6px 0 0;">Drivers can accept your fare or offer another price. You choose — no need to wait in the app.</p>
+      </div>
       <button class="btn btn-primary" id="btnRequest" disabled>Propose this fare</button>
     </div>
 
@@ -549,6 +584,7 @@
       <div id="activeTripCard" class="hidden"></div>
 
       <div id="rateRiderCard" class="road-guide-card hidden"></div>
+      <div id="driverBookingsCard" class="road-guide-card"></div>
       <div id="referralCard" class="ref-card hidden"></div>
       <div id="roadGuideCard" class="road-guide-card">
         <div class="rg-head"><b>Road guide</b> <span class="sub" id="rgStatus" style="margin:0;">Off</span></div>
@@ -806,6 +842,7 @@ function initMap(){
     if (role !== 'rider') return;
     const isTwoLocation = ['ride','delivery','cargo'].includes(selectedCategory);
     const ll = [e.latlng.lat, e.latlng.lng];
+    if (isTwoLocation && pickup && drop && fillPendingStop(ll)) return;
     // Name the pin right away, then swap in the real street/area name once it's looked up.
     const nameLater = (which)=> placeNameFor(ll[0], ll[1]).then(n=>{
       if (!n) return;
@@ -819,6 +856,7 @@ function initMap(){
   });
 }
 function resetPinsOnly(){
+  if (typeof clearStops === 'function' && stops.length) clearStops();
   document.getElementById('fareInput').value=''; document.getElementById('pickupInput').value=''; document.getElementById('dropInput').value='';
   pickup=null; drop=null;
   if(pickupMarker){map.removeLayer(pickupMarker);pickupMarker=null;}
@@ -862,7 +900,7 @@ function recalcFare(){
     return;
   }
 
-  const km = isTwoLocation ? haversineKm(pickup.latlng, drop.latlng)
+  const km = isTwoLocation ? routeKm()
            : isRecycling ? (parseFloat(document.getElementById('weightInput').value) || 0)
            : 0;
   if (isRecycling && km <= 0){ note.textContent = "Enter how many kilograms of recyclables you have."; btn.disabled = true; return; }
@@ -920,7 +958,7 @@ function wireSearch(inputId, listId, onPick){
 }
 
 /* ---------------- Rider flow ---------------- */
-function showStep(id){ ['stepCategoryPicker','stepMyTrips','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id)); }
+function showStep(id){ ['stepCategoryPicker','stepMyTrips','stepBookings','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id)); }
 
 document.getElementById('btnShowMyTrips').onclick = async ()=>{
   showStep('stepMyTrips');
@@ -1063,6 +1101,7 @@ function selectCategory(code){
   document.getElementById('pickupInput').placeholder = isTwoLocation ? 'Pickup location' : 'Your location';
 
   configureFareUIForSelection();
+  clearStops();
   showStep('stepPlan');
 }
 
@@ -1103,18 +1142,20 @@ function configureFareUIForSelection(){
     document.getElementById('fareRowWrap').classList.remove('hidden');
     btn.textContent = isRecycling ? "Request pickup — you'll be paid" : 'Post request';
   }
+  if (typeof updateWhenUI === 'function') updateWhenUI(true);
   recalcFare();
 }
 
 
 document.getElementById('btnRequest').onclick = ()=>{
+  if (bookLater && canBookLater()){ submitBooking(); return; }
   const isTwoLocation = ['ride','delivery','cargo'].includes(selectedCategory);
   const isRecycling = selectedCategory === 'waste' && selectedVehicleType === 'recycling';
   const sub = selectedCategoryDef?.subTypes.find(s=>s.value===selectedVehicleType);
   const pricingModel = sub?.pricingModel || 'negotiate';
 
   const dropPoint = isTwoLocation ? drop : pickup; // single-location categories: same point for both, no real "route"
-  const km = isTwoLocation ? haversineKm(pickup.latlng, dropPoint.latlng)
+  const km = isTwoLocation ? routeKm()
            : isRecycling ? (parseFloat(document.getElementById('weightInput').value) || 0)
            : 0;
 
@@ -1133,7 +1174,8 @@ document.getElementById('btnRequest').onclick = ()=>{
     ? document.getElementById('carTypeSelect').value : undefined;
   socket.emit('ride:create', {
     pickup: pickup.latlng, drop: dropPoint.latlng, pickupName: pickup.name, dropName: dropPoint.name,
-    proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote
+    proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote,
+    stops: stopsAllowed() ? stopsForSend() : []
   }, (res)=>{
     if (res && res.requestId) myRequestId = res.requestId;
   });
@@ -1232,7 +1274,7 @@ socket.on('ride:matched', (info)=>{
     renderActiveTrip(info);
     renderDriverRequests();
     spawnRiderOnMap(info.pickup);
-    if (info.drop) previewRouteOnMap(info.pickup, info.drop, true);
+    if (info.drop) previewRouteOnMap(info.pickup, info.drop, true, info.stops);
   }
 });
 let currentDriverTrip = null;
@@ -1245,11 +1287,12 @@ function renderActiveTrip(info){
     <div class="sub2">${info.counterpartName} · agreed fare ${currentCurrency} ${fmtUGX(info.price)}</div>
     ${info.pickupName || info.dropName ? `<div class="route-lines" style="margin:8px 0 4px;">
       <div class="rl"><span class="dot p"></span><div><div class="lbl">Pickup</div>${escapeHtml(info.pickupName || 'Pinned location')}</div></div>
+      ${stopsHtml(info.stops)}
       ${info.drop && info.pickup && (info.drop[0] !== info.pickup[0] || info.drop[1] !== info.pickup[1]) ? `<div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(info.dropName || 'Pinned location')}</div></div>` : ''}
     </div>` : ''}
     <div style="display:flex;gap:14px;flex-wrap:wrap;">
       ${info.pickup ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.pickup[0]},${info.pickup[1]}">🧭 Navigate to pickup</a>` : ''}
-      ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.drop[0]},${info.drop[1]}">🧭 Navigate to destination</a>` : ''}
+      ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="${gmapsDirLink(info.drop, info.stops)}">🧭 Navigate to destination${(info.stops||[]).length ? ' (with stops)' : ''}</a>` : ''}
     </div>
     <div class="contact-row">
       <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Call rider</a>
@@ -1466,17 +1509,20 @@ socket.on('trip:safetyHelpSent', ({ contactsTexted } = {})=> toast(`GoFair has b
 
 // Shows pickup → destination on the map (used by drivers before accepting).
 let routePreviewLayer = null;
-function previewRouteOnMap(pickupLL, dropLL, quiet){
+function previewRouteOnMap(pickupLL, dropLL, quiet, stopList){
   if (typeof map === 'undefined' || !map || !pickupLL) return;
   if (routePreviewLayer) map.removeLayer(routePreviewLayer);
   const parts = [L.marker(pickupLL, {icon:pinIcon('pickup','Pickup')})];
   const hasDrop = dropLL && (dropLL[0] !== pickupLL[0] || dropLL[1] !== pickupLL[1]);
+  const mids = (stopList || []).map(s=>s.latlng).filter(Boolean);
+  mids.forEach((ll,i)=> parts.push(L.marker(ll, {icon:pinIcon('stop', `Stop ${i+1}`)})));
+  const line = hasDrop ? [pickupLL, ...mids, dropLL] : [];
   if (hasDrop){
     parts.push(L.marker(dropLL, {icon:pinIcon('drop','Destination')}));
-    parts.push(L.polyline([pickupLL, dropLL], {color:'#2E7D6B', weight:4, dashArray:'6 8'}));
+    parts.push(L.polyline(line, {color:'#2E7D6B', weight:4, dashArray:'6 8'}));
   }
   routePreviewLayer = L.layerGroup(parts).addTo(map);
-  if (hasDrop) map.fitBounds(L.latLngBounds([pickupLL, dropLL]), {padding:[60,60]});
+  if (hasDrop) map.fitBounds(L.latLngBounds(line), {padding:[60,60]});
   else map.setView(pickupLL, 15);
   if (!quiet){ window.scrollTo({top:0, behavior:'smooth'}); toast('Route shown on the map above'); }
 }
@@ -2043,6 +2089,235 @@ socket.on('referral:bonus', ({ bonus, currency })=>{
 document.getElementById('btnRecordRider').onclick = ()=>{ if (matchedInfo) startRecording(matchedInfo.threadId, 'rider'); };
 document.getElementById('btnShareContactsNow').onclick = ()=>{ if (matchedInfo) shareTripWithContacts(matchedInfo.threadId, { manual:true }); };
 
+// =================== Extra stops ===================
+var stops = [];          // [{ latlng:[lat,lng]|null, name }]
+var stopMarkers = [];
+const MAX_STOPS = 2;
+function stopsAllowed(){ return ['ride','delivery'].includes(selectedCategory); }
+function routePoints(){
+  if (!pickup || !drop) return [];
+  return [pickup.latlng, ...stops.filter(s=>s.latlng).map(s=>s.latlng), drop.latlng];
+}
+function routeKm(){
+  const pts = routePoints();
+  let km = 0;
+  for (let i = 0; i < pts.length - 1; i++) km += haversineKm(pts[i], pts[i+1]);
+  return km;
+}
+function drawRouteLine(){
+  if (typeof map === 'undefined' || !map) return;
+  if (routeLine){ map.removeLayer(routeLine); routeLine = null; }
+  stopMarkers.forEach(m=> map.removeLayer(m)); stopMarkers = [];
+  stops.forEach((s,i)=>{ if (s.latlng) stopMarkers.push(L.marker(s.latlng, {icon: pinIcon('stop', `Stop ${i+1}`)}).addTo(map)); });
+  const pts = routePoints();
+  if (pts.length >= 2 && stops.some(s=>s.latlng)){
+    routeLine = L.polyline(pts, {color:'#3D5A99', weight:4, dashArray:'6 8', opacity:.8}).addTo(map);
+    map.fitBounds(L.latLngBounds(pts), {padding:[70,70]});
+  }
+}
+function renderStops(){
+  const list = document.getElementById('stopsList');
+  if (!list) return;
+  list.innerHTML = stops.map((s,i)=>`
+    <div class="field-stack stop-row" style="margin-top:8px;">
+      <div class="field">
+        <span class="dot stop"></span>
+        <input id="stopInput${i}" placeholder="Stop ${i+1} — search, or tap the map" value="${escapeHtml(s.name || '')}" autocomplete="off">
+        <button class="stop-x" data-rmstop="${i}" aria-label="Remove stop ${i+1}">✕</button>
+        <div class="suggest-list hidden" id="suggestStop${i}"></div>
+      </div>
+    </div>`).join('');
+  stops.forEach((s,i)=> wireSearch(`stopInput${i}`, `suggestStop${i}`, (ll, name)=>{ stops[i] = { latlng: ll, name }; afterStopsChanged(); }));
+  list.querySelectorAll('[data-rmstop]').forEach(b=> b.onclick = ()=>{ stops.splice(Number(b.dataset.rmstop), 1); afterStopsChanged(); });
+  const add = document.getElementById('btnAddStop');
+  add.classList.toggle('hidden', !stopsAllowed() || stops.length >= MAX_STOPS);
+  add.textContent = stops.length ? '+ Add another stop' : '+ Add a stop on the way';
+}
+function afterStopsChanged(){ renderStops(); drawRouteLine(); recalcFare(); }
+document.getElementById('btnAddStop').onclick = ()=>{
+  if (stops.length >= MAX_STOPS) return;
+  stops.push({ latlng: null, name: '' });
+  renderStops();
+  toast('Tap the map where you want to stop, or search for the place');
+  document.getElementById(`stopInput${stops.length-1}`)?.focus();
+};
+// Called from the map tap handler: fills the first empty stop, if any.
+function fillPendingStop(ll){
+  const i = stops.findIndex(s=>!s.latlng);
+  if (i < 0) return false;
+  stops[i] = { latlng: ll, name: 'Dropped pin' };
+  afterStopsChanged();
+  placeNameFor(ll[0], ll[1]).then(n=>{ if (n && stops[i] && stops[i].latlng === ll){ stops[i].name = n; renderStops(); } });
+  return true;
+}
+function clearStops(){ stops = []; renderStops(); drawRouteLine(); }
+function stopsForSend(){ return stops.filter(s=>s.latlng).map(s=>({ latlng: s.latlng, name: s.name })); }
+function stopsHtml(list){
+  return (list || []).map((s,i)=>`<div class="rl"><span class="dot s"></span><div><div class="lbl">Stop ${i+1}</div>${escapeHtml(s.name || 'Pinned location')}</div></div>`).join('');
+}
+function gmapsDirLink(dest, waypoints){
+  const wp = (waypoints || []).map(s=>s.latlng.join(',')).join('|');
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest[0]},${dest[1]}${wp ? '&waypoints=' + encodeURIComponent(wp) : ''}`;
+}
+
+// =================== Book for later ===================
+var bookLater = false;
+function canBookLater(){
+  if (!['ride','delivery','cargo'].includes(selectedCategory)) return false;
+  const sub = selectedCategoryDef?.subTypes.find(s=>s.value===selectedVehicleType);
+  return (sub?.pricingModel || 'negotiate') === 'negotiate';
+}
+function toLocalInputValue(ms){
+  const d = new Date(ms), p = n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function updateWhenUI(fromFareConfig){
+  const wrap = document.getElementById('whenToggle');
+  const wasLater = bookLater;
+  const ok = canBookLater();
+  wrap.classList.toggle('hidden', !ok);
+  if (!ok) bookLater = false;
+  wrap.querySelectorAll('[data-when]').forEach(b=> b.classList.toggle('active', (b.dataset.when === 'later') === bookLater));
+  const t = document.getElementById('bookTime');
+  document.getElementById('bookTimeWrap').classList.toggle('hidden', !bookLater);
+  if (bookLater && !t.value){
+    const soon = Date.now() + 60*60*1000;
+    t.value = toLocalInputValue(Math.ceil(soon / (15*60*1000)) * 15*60*1000);
+  }
+  t.min = toLocalInputValue(Date.now() + 25*60*1000);
+  t.max = toLocalInputValue(Date.now() + 7*24*3600*1000);
+  if (bookLater) document.getElementById('btnRequest').textContent = '📅 Book this ride';
+  else if (wasLater !== bookLater || !fromFareConfig) { if (!fromFareConfig) configureFareUIForSelection(); }
+}
+document.querySelectorAll('#whenToggle [data-when]').forEach(b=> b.onclick = ()=>{ bookLater = b.dataset.when === 'later'; updateWhenUI(); });
+
+async function submitBooking(){
+  const t = document.getElementById('bookTime').value;
+  const when = t ? new Date(t).getTime() : NaN;
+  if (!when || when < Date.now() + 20*60*1000){ toast('Pick a time at least 20 minutes from now'); return; }
+  const fare = parseInt(document.getElementById('fareInput').value, 10);
+  if (!fare || fare <= 0){ toast('Enter the fare you want to pay'); return; }
+  const carTypeNote = !document.getElementById('carTypeWrap').classList.contains('hidden') ? document.getElementById('carTypeSelect').value : undefined;
+  const btn = document.getElementById('btnRequest'); btn.disabled = true;
+  socket.emit('booking:create', {
+    pickup: pickup.latlng, drop: drop.latlng, stops: stopsForSend(), pickupName: pickup.name, dropName: drop.name,
+    proposedFare: fare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km: routeKm(), carTypeNote, scheduledAt: when
+  }, (res)=>{
+    btn.disabled = false;
+    if (!res || res.error){ toast(res?.error || 'Could not book — try again'); return; }
+    toast('Booking sent to drivers — you\'ll see offers under My bookings');
+    bookLater = false; updateWhenUI();
+    resetPinsOnly(); clearStops();
+    openMyBookings();
+  });
+}
+
+function fmtBookingTime(ms){
+  return new Date(ms).toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+const BOOKING_STATUS = { open:'Waiting for drivers', confirmed:'Confirmed', active:'Driver on the way', completed:'Completed', cancelled:'Cancelled', expired:'No driver found' };
+function openMyBookings(){
+  showStep('stepBookings');
+  const list = document.getElementById('myBookingsList');
+  list.innerHTML = '<p class="sub">Loading…</p>';
+  socket.emit('booking:mine', {}, (res)=>{
+    const items = res?.bookings || [];
+    if (!items.length){ list.innerHTML = '<p class="sub">No bookings yet. Choose Ride, set your route, then tap "Later" to book ahead.</p>'; return; }
+    list.innerHTML = items.map(b=>{
+      const cur = currencyForCountry(b.country);
+      const offers = b.status === 'open' && b.offers.length ? `<div class="sub" style="margin:8px 0 4px;font-weight:700;">Offers from drivers:</div>` +
+        b.offers.map(o=>`<div class="offer-row"><span><b>${escapeHtml(o.driverName)}</b>${o.vehicle ? ' · ' + escapeHtml(o.vehicle) : ''}<br>${cur} ${fmtUGX(o.price)}</span>
+          <button class="chip-btn" data-acceptoffer="${b.id}|${o.driverId}">Accept</button></div>`).join('') : '';
+      return `<div class="booking-card status-${b.status}">
+        <div class="bk-top"><b>📅 ${fmtBookingTime(b.scheduledAt)}</b><span class="bk-status">${BOOKING_STATUS[b.status] || b.status}</span></div>
+        <div class="route-lines" style="margin:6px 0;">
+          <div class="rl"><span class="dot p"></span><div>${escapeHtml(b.pickupName || 'Pickup')}</div></div>
+          ${stopsHtml(b.stops)}
+          <div class="rl"><span class="dot d"></span><div>${escapeHtml(b.dropName || 'Destination')}</div></div>
+        </div>
+        <div class="sub" style="margin:0;">${b.finalPrice ? `Agreed: <b>${cur} ${fmtUGX(b.finalPrice)}</b> with ${escapeHtml(b.driverName || 'your driver')}` : `Your fare: <b>${cur} ${fmtUGX(b.proposedFare)}</b>`}</div>
+        ${offers}
+        ${['open','confirmed'].includes(b.status) ? `<button class="link-btn" style="color:var(--rust);" data-cancelbooking="${b.id}">Cancel booking</button>` : ''}
+      </div>`;
+    }).join('');
+    list.querySelectorAll('[data-acceptoffer]').forEach(btn=> btn.onclick = ()=>{
+      const [id, driverId] = btn.dataset.acceptoffer.split('|');
+      socket.emit('booking:acceptOffer', { id, driverId }, (r)=>{ toast(r?.ok ? 'Booked! Your driver is confirmed.' : (r?.error || 'Could not accept')); openMyBookings(); });
+    });
+    list.querySelectorAll('[data-cancelbooking]').forEach(btn=> btn.onclick = ()=>{
+      if (!confirm('Cancel this booking?')) return;
+      socket.emit('booking:cancel', { id: btn.dataset.cancelbooking }, (r)=>{ toast(r?.ok ? 'Booking cancelled' : (r?.error || 'Could not cancel')); openMyBookings(); });
+    });
+  });
+}
+function currencyForCountry(code){
+  const c = (window.__countryCfg || []).find(x=>x.code === code);
+  return c ? c.currency : currentCurrency;
+}
+fetch('/api/config/countries').then(r=>r.json()).then(d=>{ window.__countryCfg = d.countries || []; }).catch(()=>{});
+document.getElementById('btnShowMyBookings').onclick = openMyBookings;
+document.getElementById('btnBackFromBookings').onclick = ()=> showStep('stepCategoryPicker');
+
+socket.on('booking:update', ({ message })=>{
+  if (message){ toast(message); speak(message); }
+  if (role === 'rider' && !document.getElementById('stepBookings').classList.contains('hidden')) openMyBookings();
+  if (role === 'driver') loadDriverBookings();
+});
+
+// ---- Driver side: booked rides ----
+let driverBookings = [];
+function loadDriverBookings(){
+  if (role !== 'driver') return;
+  socket.emit('booking:list', {}, (res)=>{ driverBookings = res?.bookings || []; renderDriverBookings(); });
+}
+function renderDriverBookings(){
+  const wrap = document.getElementById('driverBookingsCard');
+  if (!wrap) return;
+  if (myDriverCategory === 'market' || !driverBookings.length){
+    wrap.innerHTML = `<div class="rg-head"><b>📅 Booked rides</b></div><p class="sub" style="margin:4px 0 0;">Rides booked ahead by customers will appear here.</p>`;
+    wrap.classList.toggle('hidden', myDriverCategory === 'market');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  const mine = driverBookings.filter(b=>b.driverId && b.status !== 'open');
+  const open = driverBookings.filter(b=>b.status === 'open');
+  const card = (b)=>`<div class="booking-card">
+      <div class="bk-top"><b>📅 ${fmtBookingTime(b.scheduledAt)}</b><span class="bk-status">${b.status === 'open' ? `${b.currency} ${fmtUGX(b.proposedFare)}` : 'Yours ✓'}</span></div>
+      <div class="route-lines" style="margin:6px 0;">
+        <div class="rl"><span class="dot p"></span><div><div class="lbl">Pickup</div>${escapeHtml(b.pickupName || 'Pinned location')}</div></div>
+        ${stopsHtml(b.stops)}
+        <div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(b.dropName || 'Pinned location')}</div></div>
+      </div>
+      <div class="req-dist">${b.km ? b.km.toFixed(1) + ' km · ' : ''}${escapeHtml(b.riderName || 'Customer')}${b.carTypeNote ? ' · prefers ' + escapeHtml(b.carTypeNote) : ''}</div>
+      ${riderStatsLine(b.riderStats)}
+      <button class="link-btn" data-bkmap="${b.id}">🗺️ See on map</button>
+      ${b.status === 'open' ? `
+        <button class="btn btn-primary" style="margin-top:6px;" data-bkaccept="${b.id}">Accept at ${b.currency} ${fmtUGX(b.proposedFare)}</button>
+        <div class="offer-entry"><span class="sub" style="margin:0;align-self:center;">or offer</span><input type="number" inputmode="numeric" placeholder="${b.currency} your price" id="bkprice-${b.id}"><button class="btn btn-outline" data-bkoffer="${b.id}">Send</button></div>`
+      : `<div class="sub" style="margin:6px 0 0;">Agreed fare: <b>${b.currency} ${fmtUGX(b.finalPrice)}</b>. The trip opens here 15 minutes before pickup.</div>
+         <button class="link-btn" style="color:var(--rust);" data-bkdrop="${b.id}">I can't make it</button>`}
+    </div>`;
+  wrap.innerHTML = `<div class="rg-head"><b>📅 Booked rides</b><span class="sub" style="margin:0;">${open.length} open${mine.length ? ` · ${mine.length} yours` : ''}</span></div>
+    ${mine.map(card).join('')}${open.map(card).join('')}`;
+  const byId = Object.fromEntries(driverBookings.map(b=>[b.id,b]));
+  wrap.querySelectorAll('[data-bkmap]').forEach(x=> x.onclick = ()=>{ const b = byId[x.dataset.bkmap]; previewRouteOnMap(b.pickup, b.drop, false, b.stops); });
+  wrap.querySelectorAll('[data-bkaccept]').forEach(x=> x.onclick = ()=>{
+    x.disabled = true;
+    socket.emit('booking:accept', { id: x.dataset.bkaccept }, (r)=>{ toast(r?.ok ? 'Booked! It\'s in your list — we\'ll remind you.' : (r?.error || 'Could not accept')); loadDriverBookings(); });
+  });
+  wrap.querySelectorAll('[data-bkoffer]').forEach(x=> x.onclick = ()=>{
+    const price = Number(document.getElementById(`bkprice-${x.dataset.bkoffer}`).value);
+    if (!price){ toast('Enter your price'); return; }
+    socket.emit('booking:offer', { id: x.dataset.bkoffer, price }, (r)=>{ toast(r?.ok ? 'Offer sent — the customer will choose' : (r?.error || 'Could not send')); });
+  });
+  wrap.querySelectorAll('[data-bkdrop]').forEach(x=> x.onclick = ()=>{
+    if (!confirm('Give up this booking? The customer will be told and it reopens for other drivers.')) return;
+    socket.emit('booking:driverCancel', { id: x.dataset.bkdrop }, (r)=>{ toast(r?.ok ? 'Booking released' : (r?.error || 'Could not cancel')); loadDriverBookings(); });
+  });
+}
+socket.on('booking:new', ()=> loadDriverBookings());
+socket.on('booking:removed', ({ id })=>{ driverBookings = driverBookings.filter(b=> b.id !== id || b.driverId); renderDriverBookings(); });
+
 let supportConfig = null;
 async function loadSupportConfig(){
   if (supportConfig) return supportConfig;
@@ -2461,6 +2736,7 @@ function renderDriverRequests(){
       <div class="req-top">
         <div class="route-lines">
           <div class="rl"><span class="dot p"></span><div><div class="lbl">Pickup</div>${escapeHtml(r.pickupName || 'Pinned location')}</div></div>
+          ${stopsHtml(r.stops)}
           ${r.drop && (r.drop[0] !== r.pickup[0] || r.drop[1] !== r.pickup[1]) ? `<div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(r.dropName || 'Pinned location')}</div></div>` : ''}
         </div>
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
@@ -2481,7 +2757,7 @@ function renderDriverRequests(){
       });
     };
     card.querySelector(`#cnt-${r.id}`).onclick = ()=> card.querySelector(`#cntrow-${r.id}`).classList.remove('hidden');
-    card.querySelector(`#map-${r.id}`).onclick = ()=> previewRouteOnMap(r.pickup, r.drop);
+    card.querySelector(`#map-${r.id}`).onclick = ()=> previewRouteOnMap(r.pickup, r.drop, false, r.stops);
     card.querySelector(`#cntrow-${r.id} button`).onclick = ()=>{
       const v = parseInt(card.querySelector(`#cntrow-${r.id} input`).value, 10);
       if (!v){ toast('Enter an amount'); return; }
@@ -2682,7 +2958,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') loadReferral();
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;

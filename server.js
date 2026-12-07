@@ -31,6 +31,7 @@ const shops = require('./shops');
 const settings = require('./settings');
 const roadguide = require('./roadguide');
 const extras = require('./extras');
+const bookings = require('./bookings');
 const sms = require('./sms');
 
 const app = express();
@@ -683,6 +684,17 @@ app.post('/api/admin/topups/:driverId/:topupId/reject', requireAdmin, async (req
 const requests = new Map();
 const threads = new Map();
 const driverSocketsByDriverId = new Map(); // driverId -> current socket.id, for pushing instant wallet/status updates
+const riderSocketsByPhone = new Map();     // rider phone -> current socket.id (booked rides, reconnects)
+
+// Up to 2 stops between pickup and destination: [{ latlng:[lat,lng], name }]
+function cleanStops(stops) {
+  if (!Array.isArray(stops)) return [];
+  return stops.slice(0, 2).map(s => {
+    const ll = s && Array.isArray(s.latlng) ? s.latlng.map(Number) : null;
+    if (!ll || ll.length !== 2 || !ll.every(Number.isFinite) || Math.abs(ll[0]) > 90 || Math.abs(ll[1]) > 180) return null;
+    return { latlng: ll, name: String(s.name || 'Stop').slice(0, 120) };
+  }).filter(Boolean);
+}
 
 let counter = 1;
 function nextId(prefix) {
@@ -709,7 +721,7 @@ function noteDriverMovement(t, lat, lng) {
   if (!t.started) return;
   // Off-route check: two readings in a row far from the pickup→destination line.
   if (t.drop && !t.routeAlertSent && (t.serviceCategory || 'ride') === 'ride') {
-    if (extras.isOffRoute({ lat, lng }, t.pickup, t.drop)) {
+    if (extras.isOffRoute({ lat, lng }, t.pickup, t.drop, t.stops)) {
       t.offRouteCount = (t.offRouteCount || 0) + 1;
       if (t.offRouteCount >= 2) { t.routeAlertSent = true; sendSafetyCheck(t, 'route'); }
     } else t.offRouteCount = 0;
@@ -771,13 +783,146 @@ setInterval(() => {
   }
 }, 30000);
 
+// ---------------- Booked rides: helpers and scheduler ----------------
+function fmtWhen(b) {
+  const tz = config.getCountry(b.country).timezone || 'Africa/Kampala';
+  return new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(b.scheduledAt));
+}
+async function bookingViewForDrivers(b) {
+  let riderStats = null;
+  try { riderStats = await extras.riderStats(b.riderPhone); } catch (e) {}
+  return {
+    id: b.id, riderName: b.riderName, pickup: b.pickup, drop: b.drop, stops: b.stops, pickupName: b.pickupName, dropName: b.dropName,
+    km: b.km, proposedFare: b.proposedFare, vehicleType: b.vehicleType, serviceCategory: b.serviceCategory, carTypeNote: b.carTypeNote,
+    scheduledAt: b.scheduledAt, status: b.status, driverId: b.driverId, finalPrice: b.finalPrice, riderStats,
+    currency: config.getCountry(b.country).currency
+  };
+}
+function notifyRider(phone, event, payload, smsText, country) {
+  const sid = riderSocketsByPhone.get(phone);
+  const online = sid && io.sockets.sockets.get(sid);
+  if (online) io.to(sid).emit(event, payload);
+  if (smsText) sms.sendSms([phone], smsText, country);
+}
+async function notifyDriver(driverId, event, payload, smsText) {
+  const sid = driverSocketsByDriverId.get(driverId);
+  if (sid && io.sockets.sockets.get(sid)) io.to(sid).emit(event, payload);
+  if (smsText) {
+    const d = await drivers.findById(driverId).catch(() => null);
+    if (d) sms.sendSms([d.phone], smsText, d.country);
+  }
+}
+async function bookingDriver(socket, id) {
+  if (socket.data.role !== 'driver' || !socket.data.approved) return { error: 'Only approved drivers can take bookings.' };
+  const driver = await drivers.findById(socket.data.driverId);
+  const b = await bookings.get(id);
+  if (!driver || !b) return { error: 'Booking not found.' };
+  const offers = socket.data.offerings || [];
+  if (!offers.some(o => o.category === b.serviceCategory && o.subType === b.vehicleType) || b.country !== driver.country) {
+    return { error: 'This booking is for a different service or country.' };
+  }
+  if (!drivers.hasSufficientBalance(driver, b.serviceCategory)) return { error: 'Top up your wallet before taking bookings.' };
+  return { driver, booking: b };
+}
+async function afterBookingConfirmed(b, riderLine) {
+  const cur = config.getCountry(b.country).currency;
+  const when = fmtWhen(b);
+  io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:removed', { id: b.id });
+  notifyRider(b.riderPhone, 'booking:update', { booking: b, message: `Booked! ${riderLine} — ${cur} ${Number(b.finalPrice).toLocaleString()} on ${when}.` },
+    `GoFair: your ride on ${when} is confirmed with ${b.driverName} for ${cur} ${Number(b.finalPrice).toLocaleString()}.`, b.country);
+  await notifyDriver(b.driverId, 'booking:update', { booking: await bookingViewForDrivers(b), message: `Booking confirmed: ${when}, ${cur} ${Number(b.finalPrice).toLocaleString()}. Pickup: ${b.pickupName || 'see map'}.` },
+    `GoFair: booking confirmed for ${when}, ${cur} ${Number(b.finalPrice).toLocaleString()}. Pickup: ${b.pickupName || 'see app'}.`);
+}
+
+function driverMatchedPayload(t) {
+  return {
+    threadId: t.id, price: t.finalPrice, role: 'driver', counterpartName: t.riderName || 'Rider',
+    counterpartPhone: t.riderPhone, pickup: t.pickup, drop: t.drop, pickupName: t.pickupName, dropName: t.dropName,
+    km: t.km, requiresStartCode: !!t.startCode, stops: t.stops || [], fromBooking: !!t.fromBooking
+  };
+}
+function riderMatchedPayload(t) {
+  return {
+    startCode: t.startCode || null, threadId: t.id, price: t.finalPrice, role: 'rider', counterpartName: t.driverName,
+    counterpartPhone: t.driverPhone, vehiclePlate: t.vehiclePlate, vehicleModel: t.vehicleModel, vehicleColor: t.vehicleColor,
+    serviceCategory: t.serviceCategory || 'ride', vehicleType: t.vehicleType,
+    negotiationLabel: categories.getCategory(t.serviceCategory || 'ride').negotiationLabel,
+    moneyDirection: categories.moneyDirectionFor(t.serviceCategory || 'ride', t.vehicleType), fromBooking: !!t.fromBooking
+  };
+}
+
+// 15 minutes before pickup the booking becomes a normal live trip.
+async function activateBooking(b) {
+  const d = await drivers.findById(b.driverId);
+  if (!d) { await bookings.setStatus(b.id, 'cancelled'); return; }
+  const reqId = nextId('req'), threadId = nextId('thr');
+  const driverSocketId = driverSocketsByDriverId.get(d.id) || null;
+  const riderSocketId = riderSocketsByPhone.get(b.riderPhone) || null;
+  // No entry in the open-requests list: it's already matched, exactly like a normal trip after acceptance.
+  const t = {
+    id: threadId, requestId: reqId, driverSocketId, driverName: d.fullName, driverPhone: d.phone, driverId: d.id,
+    vehiclePlate: d.vehiclePlate, vehicleModel: d.vehicleModel, vehicleColor: d.vehicleColor,
+    pricingModel: 'negotiate', serviceCategory: b.serviceCategory, vehicleType: b.vehicleType,
+    offers: [{ by: 'driver', price: b.finalPrice, ts: Date.now() }], status: 'accepted', finalPrice: b.finalPrice,
+    riderSocketId, riderPhone: b.riderPhone, riderName: b.riderName, country: b.country,
+    pickup: b.pickup, drop: b.drop, stops: b.stops, pickupName: b.pickupName, dropName: b.dropName, km: b.km,
+    fromBooking: b.id, createdAt: b.createdAt
+  };
+  if (b.serviceCategory === 'ride') { t.startCode = String(crypto.randomInt(1000, 10000)); t.codeAttempts = 0; }
+  threads.set(threadId, t);
+  await bookings.setStatus(b.id, 'active', { threadId });
+  if (driverSocketId) io.to(driverSocketId).emit('ride:matched', driverMatchedPayload(t));
+  if (riderSocketId) io.to(riderSocketId).emit('ride:matched', riderMatchedPayload(t));
+}
+
+// When someone opens the app after their booking went live, hand them the trip.
+function reattachBookedTrips(socket, who) {
+  for (const t of threads.values()) {
+    if (!t.fromBooking || t.status !== 'accepted') continue;
+    if (who === 'rider' && t.riderPhone === socket.data.riderPhone) {
+      t.riderSocketId = socket.id;
+      const r = requests.get(t.requestId); if (r) r.riderSocketId = socket.id;
+      socket.emit('ride:matched', riderMatchedPayload(t));
+      if (t.started) socket.emit('trip:started', { threadId: t.id, vehicleType: t.vehicleType });
+    }
+    if (who === 'driver' && t.driverId === socket.data.driverId) {
+      t.driverSocketId = socket.id;
+      socket.emit('ride:matched', driverMatchedPayload(t));
+    }
+  }
+}
+
+setInterval(async () => {
+  try {
+    const { confirmed, expired } = await bookings.dueWork();
+    for (const b of expired) {
+      notifyRider(b.riderPhone, 'booking:update', { booking: b, message: `No driver took your booked ride for ${fmtWhen(b)}. Try requesting a ride now, or a higher fare next time.` },
+        `GoFair: sorry, no driver accepted your booked ride for ${fmtWhen(b)}. Open GoFair to request a ride now.`, b.country);
+      io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:removed', { id: b.id });
+    }
+    const now = Date.now();
+    for (const b of confirmed) {
+      const minsLeft = (b.scheduledAt - now) / 60000;
+      if (minsLeft <= 15) { await bookings.markReminded(b.id, 15); await activateBooking(b); continue; }
+      if (minsLeft <= 60 && !b.reminded60) {
+        await bookings.markReminded(b.id, 60);
+        notifyRider(b.riderPhone, 'booking:update', { booking: b, message: `Reminder: your ride with ${b.driverName} is at ${fmtWhen(b)}.` },
+          `GoFair reminder: your ride with ${b.driverName} is at ${fmtWhen(b)}. Pickup: ${b.pickupName || 'as booked'}.`, b.country);
+        notifyDriver(b.driverId, 'booking:update', { booking: await bookingViewForDrivers(b), message: `Reminder: booked pickup at ${fmtWhen(b)} — ${b.pickupName || 'see map'}.` },
+          `GoFair reminder: booked pickup at ${fmtWhen(b)}, ${b.pickupName || 'see app'}. Open GoFair 15 minutes before.`);
+      }
+    }
+  } catch (e) { console.warn('booking scheduler error', e.message); }
+}, 30000);
+
 function requestPublicView(r) {
   return {
     id: r.id, riderName: r.riderName, pickup: r.pickup, drop: r.drop,
     pickupName: r.pickupName, dropName: r.dropName, proposedFare: r.proposedFare,
     vehicleType: r.vehicleType, serviceCategory: r.serviceCategory || 'ride', carTypeNote: r.carTypeNote || null,
     country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
-    riderStats: r.riderStats || null
+    riderStats: r.riderStats || null, stops: r.stops || [],
+    scheduledAt: r.scheduledAt || null
   };
 }
 function threadPublicView(t) {
@@ -956,8 +1101,100 @@ io.on('connection', (socket) => {
       if (phone) {
         const rider = await riders.findOrCreateRider(phone, socket.data.name);
         socket.data.riderPhone = rider.phone;
+        riderSocketsByPhone.set(rider.phone, socket.id);
+        reattachBookedTrips(socket, 'rider');
       }
     }
+    if (role === 'driver' && socket.data.driverId) reattachBookedTrips(socket, 'driver');
+  });
+
+  // ---------------- Booked rides (for later) ----------------
+  socket.on('booking:create', async (data, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (socket.data.role !== 'rider' || !socket.data.riderPhone) return reply({ error: 'Add your phone number first.' });
+    const category = categories.isValidCategory(data?.serviceCategory) ? data.serviceCategory : 'ride';
+    if (!['ride', 'delivery', 'cargo'].includes(category)) return reply({ error: 'Booking ahead is for rides, deliveries and cargo.' });
+    if (!categories.isValidSubType(category, data.vehicleType)) return reply({ error: 'Choose a valid option.' });
+    const timeError = bookings.validateTime(data.scheduledAt);
+    if (timeError) return reply({ error: timeError });
+    const fare = Number(data.proposedFare);
+    if (!Number.isFinite(fare) || fare <= 0) return reply({ error: 'Enter the fare you want to pay.' });
+    if (!Array.isArray(data.pickup) || !Array.isArray(data.drop)) return reply({ error: 'Set pickup and destination.' });
+    const b = await bookings.create({
+      riderPhone: socket.data.riderPhone, riderName: socket.data.name, country: socket.data.country || config.DEFAULT_COUNTRY,
+      serviceCategory: category, vehicleType: data.vehicleType, pickup: data.pickup, drop: data.drop,
+      stops: category === 'cargo' ? [] : cleanStops(data.stops), pickupName: data.pickupName, dropName: data.dropName,
+      km: Number(data.km) || null, proposedFare: fare, carTypeNote: data.carTypeNote && data.carTypeNote !== 'Any' ? data.carTypeNote : null,
+      scheduledAt: Number(data.scheduledAt)
+    });
+    io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:new', await bookingViewForDrivers(b));
+    reply({ ok: true, booking: b });
+  });
+
+  socket.on('booking:mine', async (_, ack) => {
+    if (typeof ack !== 'function') return;
+    if (!socket.data.riderPhone) return ack({ bookings: [] });
+    ack({ bookings: await bookings.listForRider(socket.data.riderPhone) });
+  });
+
+  socket.on('booking:list', async (_, ack) => {
+    if (typeof ack !== 'function') return;
+    if (socket.data.role !== 'driver' || !socket.data.approved) return ack({ bookings: [] });
+    const list = await bookings.listForDriver(socket.data.driverId, socket.data.country, socket.data.offerings);
+    ack({ bookings: await Promise.all(list.map(bookingViewForDrivers)) });
+  });
+
+  socket.on('booking:accept', async ({ id }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const driver = await bookingDriver(socket, id);
+    if (driver.error) return reply(driver);
+    const b = await bookings.driverAccept(id, driver.driver);
+    if (!b) return reply({ error: 'Another driver already took this booking.' });
+    await afterBookingConfirmed(b, `${driver.driver.fullName} accepted your fare`);
+    reply({ ok: true, booking: b });
+  });
+
+  socket.on('booking:offer', async ({ id, price }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const driver = await bookingDriver(socket, id);
+    if (driver.error) return reply(driver);
+    const p = Number(price);
+    if (!Number.isFinite(p) || p <= 0) return reply({ error: 'Enter your price.' });
+    const result = await bookings.driverOffer(id, driver.driver, p);
+    if (result.error) return reply(result);
+    const sid = riderSocketsByPhone.get(result.booking.riderPhone);
+    if (sid) io.to(sid).emit('booking:update', { booking: result.booking, message: `${driver.driver.fullName} offered ${config.getCountry(result.booking.country).currency} ${p.toLocaleString()} for your booked ride` });
+    reply({ ok: true });
+  });
+
+  socket.on('booking:acceptOffer', async ({ id, driverId }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!socket.data.riderPhone) return reply({ error: 'Not signed in.' });
+    const result = await bookings.riderAcceptOffer(id, socket.data.riderPhone, driverId);
+    if (result.error || !result.booking) return reply({ error: result.error || 'Could not confirm.' });
+    await afterBookingConfirmed(result.booking, 'You accepted the driver\'s offer');
+    reply({ ok: true, booking: result.booking });
+  });
+
+  socket.on('booking:cancel', async ({ id }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const b = await bookings.riderCancel(id, socket.data.riderPhone);
+    if (!b) return reply({ error: 'This booking can no longer be cancelled here.' });
+    io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:removed', { id });
+    if (b.driverId) notifyDriver(b.driverId, 'booking:update', { booking: b, message: `${b.riderName || 'The rider'} cancelled the booked ride for ${fmtWhen(b)}.` },
+      `GoFair: the booked ride for ${fmtWhen(b)} was cancelled by the rider.`);
+    reply({ ok: true });
+  });
+
+  socket.on('booking:driverCancel', async ({ id }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    if (!socket.data.driverId) return reply({ error: 'Not signed in.' });
+    const b = await bookings.driverCancel(id, socket.data.driverId);
+    if (!b) return reply({ error: 'Could not cancel this booking.' });
+    io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:new', await bookingViewForDrivers(b));
+    notifyRider(b.riderPhone, 'booking:update', { booking: b, message: `Your driver can no longer make the ${fmtWhen(b)} ride. We've reopened it for other drivers.` },
+      `GoFair: your driver can no longer make your ride on ${fmtWhen(b)}. It is open again for other drivers.`, b.country);
+    reply({ ok: true });
   });
 
   // Rider checks the live suggested fare before submitting a request —
@@ -1036,6 +1273,7 @@ io.on('connection', (socket) => {
     };
     // Drivers see the passenger's rating and trip history before accepting.
     try { r.riderStats = await extras.riderStats(r.riderPhone); } catch (e) { r.riderStats = null; }
+    r.stops = ['ride', 'delivery'].includes(category) ? cleanStops(data.stops) : [];
 
     // Market is fundamentally different from every other category: the
     // item and its price are already fixed by a specific shop's
@@ -1196,7 +1434,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       t.riderPhone = r.riderPhone;
       t.country = r.country;
       t.riderName = r.riderName;
-      t.pickup = r.pickup; t.drop = r.drop;
+      t.pickup = r.pickup; t.drop = r.drop; t.stops = r.stops || [];
+      t.pickupName = r.pickupName; t.dropName = r.dropName; t.km = r.km; t.createdAt = r.createdAt;
     }
     const driverSocket = io.sockets.sockets.get(t.driverSocketId);
     if (driverSocket) t.driverId = driverSocket.data.driverId;
@@ -1213,7 +1452,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       threadId, price: finalPrice, role: 'driver', counterpartName: r ? r.riderName : 'Rider',
       counterpartPhone: r ? r.riderPhone : null, pickup: r ? r.pickup : null,
       drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
-      km: r ? r.km : null, requiresStartCode: !!t.startCode
+      km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : []
     });
     if (r) {
       io.to(r.riderSocketId).emit('ride:matched', {
@@ -1256,17 +1495,18 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     }
 
     const r = requests.get(t.requestId);
-    const country = r?.country || socket.data.country || config.DEFAULT_COUNTRY;
+    const country = r?.country || t.country || socket.data.country || config.DEFAULT_COUNTRY;
     await trips.recordTrip({
-      requestId: t.requestId, threadId, riderPhone: t.riderPhone, riderName: r?.riderName,
+      requestId: t.requestId, threadId, riderPhone: t.riderPhone, riderName: r?.riderName ?? t.riderName,
       driverId: t.driverId, driverName: t.driverName,
       serviceCategory: t.serviceCategory || 'ride', vehicleType: t.vehicleType, country,
       currency: config.getCountry(country).currency,
-      pickupName: r?.pickupName, dropName: r?.dropName, pickup: r?.pickup, drop: r?.drop, km: r?.km,
+      pickupName: r?.pickupName ?? t.pickupName, dropName: r?.dropName ?? t.dropName, pickup: r?.pickup ?? t.pickup, drop: r?.drop ?? t.drop, km: r?.km ?? t.km,
       finalPrice: t.finalPrice, commissionAmount: result.commission, commissionRate,
-      paymentMethod: 'cash', status: 'completed', createdAt: r?.createdAt
+      paymentMethod: 'cash', status: 'completed', createdAt: r?.createdAt ?? t.createdAt
     });
 
+    if (t.fromBooking) bookings.setStatus(t.fromBooking, 'completed').catch(() => {});
     extras.maybePayReferralBonus(t.driverId).then(async paid => {
       if (paid && paid.bonus > 0) {
         const referrer = await drivers.findById(paid.referrerId);
@@ -1483,6 +1723,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
 const PORT = process.env.PORT || 3000;
 
 initSchema()
+  .then(() => bookings.initBookingsSchema())
   .then(() => {
     server.listen(PORT, () => console.log(`GoFair server listening on port ${PORT}`));
   })
