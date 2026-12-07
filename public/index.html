@@ -225,6 +225,29 @@
   .lang-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13.5px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .lang-note{font-size:11.5px;color:var(--ink-soft);margin-top:4px;}
   .welcome .lang-row{margin:0 0 6px;}
+  .mm-pay-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-top:8px;}
+  .mm-pay-btns .btn{margin-top:0;font-weight:800;}
+  .mm-pay-btns .mm-momo{background:#FFCC00;color:#1B1B1B;}
+  .mm-pay-btns .mm-airtel{background:#E40000;color:#fff;}
+  .mm-pay-btns .mm-mpesa{background:#4CAF50;color:#fff;}
+  .mm-phone{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:15px;font-family:inherit;box-sizing:border-box;}
+  .pp-row{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none;}
+  .pp-row::-webkit-scrollbar{display:none;}
+  .pp-row .pp-lbl{font-size:12px;font-weight:800;color:var(--ink-soft);align-self:center;white-space:nowrap;}
+  .pp-chip{flex:none;border:1.5px solid var(--teal);background:#fff;color:var(--teal);border-radius:999px;padding:6px 10px;font-size:12.5px;font-weight:700;font-family:inherit;cursor:pointer;white-space:nowrap;}
+  .pp-chip.on{background:var(--teal);color:#fff;}
+  .pickup-note{width:100%;box-sizing:border-box;border:1.5px dashed var(--line);border-radius:10px;padding:8px 10px;font-size:13.5px;font-family:inherit;margin-top:6px;background:#fff;}
+  .wo-row{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:13.5px;}
+  .wo-row small{display:block;color:var(--ink-soft);font-size:11.5px;}
+  .req-badge{display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 8px;margin:4px 4px 0 0;}
+  .req-badge.wo{background:#FCE7F3;color:#9D174D;}
+  .req-badge.ph{background:#E6F4EA;color:#1E6B3A;}
+  .req-note{background:#FFF7E6;border-left:3px solid var(--amber);border-radius:8px;padding:6px 9px;font-size:13px;margin-top:6px;}
+  .rider-photo{display:flex;gap:10px;align-items:center;margin:8px 0;padding:8px;border-radius:12px;background:#F2F7F5;}
+  .rider-photo img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:2px solid var(--teal);}
+  .photo-card{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;background:#fff;}
+  .photo-card .pc-txt{flex:1;font-size:13px;}
+  .photo-card .btn{width:auto;margin-top:0;padding:8px 12px;font-size:13px;}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -319,6 +342,11 @@
         <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:0;" data-i18n="home.myTrips">📜 My trips</button>
         <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;" data-i18n="home.myBookings">📅 My bookings</button>
       </div>
+      <div class="photo-card hidden" id="riderPhotoCard">
+        <div style="font-size:26px;">📸</div>
+        <div class="pc-txt"><b>Add your photo</b><br>Drivers can see you're a real, verified customer, so they accept faster.</div>
+        <label class="btn btn-primary">Take photo<input type="file" accept="image/*" capture="user" id="riderPhotoInput" hidden></label>
+      </div>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
       <div class="app-row">
         <button class="btn btn-outline btn-install" data-i18n="home.install">📲 Install GoFair app</button>
@@ -366,6 +394,8 @@
           <div class="suggest-list hidden" id="suggestDrop"></div>
         </div>
       </div>
+      <div class="pp-row hidden" id="pickupPoints"></div>
+      <input class="pickup-note hidden" id="pickupNote" maxlength="120" placeholder="Note for the driver, e.g. blue gate, opposite the stage">
       <button class="btn-gps inline" data-gps="pickup" type="button" data-i18n="plan.gpsPickup">📍 Use my current location as pickup</button>
       <div id="stopsList"></div>
       <button class="link-btn hidden" id="btnAddStop">+ Add a stop on the way</button>
@@ -386,6 +416,7 @@
       </div>
       <div class="suggested-fare" id="suggestedFareNote">Set both points to see a suggested fare.</div>
       <label class="sub" id="forSomeoneElseRow" style="display:flex;gap:8px;align-items:center;margin:12px 0 0;"><input type="checkbox" id="forSomeoneElse"> <span data-i18n="plan.forSomeone">👤 This ride is for someone else</span></label>
+      <label class="wo-row" id="womenOnlyRow"><input type="checkbox" id="womenOnly"> <span>👩 Women drivers only<small>For women riders. Only women drivers checked by GoFair will see this request, so it may take longer.</small></span></label>
       <div id="paxFields" class="field-stack hidden" style="margin-top:8px;">
         <div class="field"><input id="paxName" placeholder="Passenger's name"></div>
         <div class="field"><input id="paxPhone" type="tel" placeholder="Passenger's phone — they get the driver details and trip code"></div>
@@ -463,8 +494,13 @@
         </div>
       </div>
       <div class="trip-steps" id="tripStatusText"><b>Driver is on the way</b> to your pickup point.</div>
-      <p class="sub" style="margin-top:14px;">Paying cash? The trip finishes automatically once your driver marks it complete. Or pay by card now instead:</p>
-      <button class="btn btn-primary" id="btnPayByCard" style="margin-top:8px;background:var(--asphalt);">Pay by Visa / Mastercard</button>
+      <p class="sub" style="margin-top:14px;" id="payIntro">Paying cash? The trip finishes once your driver marks it complete. Or pay in the app now:</p>
+      <div id="mmPayBox" class="hidden">
+        <div class="mm-pay-btns" id="mmPayBtns"></div>
+        <label class="sub" for="mmPayPhone" style="display:block;margin:6px 0 2px;">Pay from this number</label>
+        <input id="mmPayPhone" type="tel" autocomplete="tel" class="mm-phone">
+      </div>
+      <button class="btn btn-primary" id="btnPayByCard" style="margin-top:8px;background:var(--asphalt);color:#fff;">💳 Pay by Visa / Mastercard</button>
       <div id="cardPayWaiting" class="hidden" style="text-align:center;padding:10px 0 2px;">
         <div class="pulse-ring" style="width:34px;height:34px;border-color:var(--teal);margin:0 auto 8px;"></div>
         <p class="sub" style="margin:0;">Confirming your payment…</p>
@@ -612,6 +648,7 @@
       <div id="selfieCheckCard" class="selfie-card hidden"></div>
       <button class="btn btn-outline" id="btnDemandMap" style="margin-top:8px;" data-i18n="driver.demand">🔥 Show where customers are</button>
       <div id="demandNote" class="sub hidden" style="margin:6px 2px 0;"></div>
+      <div id="womenOnlyCard" class="road-guide-card hidden"></div>
       <div class="wallet-card">
         <div>
           <div class="wallet-label">Wallet balance</div>
@@ -1018,6 +1055,7 @@ function resetPinsOnly(){
 function pinIcon(cls, label){ return L.divIcon({className:'', html:`<div class="pin-label ${cls}">${label}</div>`, iconAnchor:[20,10]}); }
 async function setPickup(latlng, name){
   pickup={latlng,name}; if(pickupMarker) map.removeLayer(pickupMarker); pickupMarker=L.marker(latlng,{icon:pinIcon('pickup','Pickup')}).addTo(map); document.getElementById('pickupInput').value=name; map.panTo(latlng); recalcFare();
+  if (!PP.choosing) suggestPickupPoints(latlng);
   if (selectedCategory === 'market'){ document.getElementById('marketLocationHint').textContent = `Delivering to: ${name}`; }
 
   // The pickup point — not the rider's own device location — is what
@@ -1127,9 +1165,11 @@ document.getElementById('btnShowMyTrips').onclick = async ()=>{
 document.getElementById('btnBackFromMyTrips').onclick = ()=> showStep('stepCategoryPicker');
 
 function clearTripUI(resetMap=true){
+  try{ crashDisarm(); }catch(e){}
   showStep('stepCategoryPicker');
   document.getElementById('fareInput').value=''; document.getElementById('pickupInput').value=''; document.getElementById('dropInput').value=''; document.getElementById('weightInput').value='';
   myRequestId=null; myThreads={};
+  try{ document.getElementById('pickupPoints').classList.add('hidden'); const n = document.getElementById('pickupNote'); n.value=''; n.classList.add('hidden'); }catch(e){}
   if (resetMap){ pickup=null; drop=null; if(pickupMarker){map.removeLayer(pickupMarker);pickupMarker=null;} if(dropMarker){map.removeLayer(dropMarker);dropMarker=null;} }
   if (driverMarker){ map.removeLayer(driverMarker); driverMarker=null; }
   if (routeLine){ map.removeLayer(routeLine); routeLine=null; }
@@ -1292,6 +1332,8 @@ function configureFareUIForSelection(){
   }
   if (typeof updateWhenUI === 'function') updateWhenUI(true);
   document.getElementById('forSomeoneElseRow')?.classList.toggle('hidden', selectedCategory !== 'ride');
+  document.getElementById('womenOnlyRow')?.classList.toggle('hidden', selectedCategory !== 'ride');
+  if (selectedCategory !== 'ride') document.getElementById('womenOnly').checked = false;
   if (selectedCategory !== 'ride'){ const c = document.getElementById('forSomeoneElse'); if (c){ c.checked = false; document.getElementById('paxFields').classList.add('hidden'); } }
   recalcFare();
 }
@@ -1327,9 +1369,13 @@ document.getElementById('btnRequest').onclick = ()=>{
   socket.emit('ride:create', {
     pickup: pickup.latlng, drop: dropPoint.latlng, pickupName: pickup.name, dropName: dropPoint.name,
     proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote,
-    stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined
+    stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined,
+    womenOnly: selectedCategory === 'ride' && document.getElementById('womenOnly').checked,
+    pickupNote: document.getElementById('pickupNote').value.trim() || undefined
   }, (res)=>{
     if (res && res.needVerification){ showStep('stepPlan'); openPhoneVerification(()=> document.getElementById('btnRequest').click()); return; }
+    if (res && res.needSelfie){ showStep('stepPlan'); toast('Please add your photo first — it keeps drivers safe'); document.getElementById('riderPhotoInput').click(); return; }
+    if (res && res.note) toast(res.note);
     if (res && res.error){ showStep('stepPlan'); toast(res.error); return; }
     if (res && res.requestId) myRequestId = res.requestId;
   });
@@ -1430,6 +1476,7 @@ socket.on('ride:matched', (info)=>{
     document.getElementById('riderChatMessages').innerHTML = '';
     document.getElementById('riderChatPanel').classList.add('hidden');
     document.getElementById('btnPayByCard').classList.toggle('hidden', gettingPaid); // can't "pay" through the app when you're the one being paid
+    renderMobileMoneyPay(gettingPaid);
     showStep('stepTrip');
     spawnDriverOnMap();
     toast(gettingPaid ? `Matched — you'll receive ${currentCurrency} ${fmtUGX(info.price)}` : `Matched at ${currentCurrency} ${fmtUGX(info.price)}`);
@@ -1450,6 +1497,7 @@ socket.on('ride:matched', (info)=>{
 let currentDriverTrip = null;
 function renderActiveTrip(info){
   currentDriverTrip = info;
+  if (info.riderPhotoVerified) setTimeout(()=> loadRiderPhoto(info.threadId), 50);
   const card = document.getElementById('activeTripCard');
   card.className = 'active-trip-card';
   card.innerHTML = `
@@ -1464,6 +1512,8 @@ function renderActiveTrip(info){
       ${info.pickup ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.pickup[0]},${info.pickup[1]}">🧭 Navigate to pickup</a>` : ''}
       ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="${gmapsDirLink(info.drop, info.stops)}">🧭 Navigate to destination${(info.stops||[]).length ? ' (with stops)' : ''}</a>` : ''}
     </div>
+    ${info.pickupNote ? `<div class="req-note">📝 ${escapeHtml(info.pickupNote)}</div>` : ''}
+    ${info.riderPhotoVerified ? `<div class="rider-photo hidden" id="riderPhotoBox"><img alt="Customer photo"><div class="sub2">Check this is your customer before you start the trip.</div></div>` : ''}
     <div class="sub2" style="margin-top:4px;">${phoneLine(info.counterpartPhone)}</div>
     ${info.bookedBy ? `<div class="pax-banner">Booked by ${escapeHtml(info.bookedBy.name || 'a customer')} · ${escapeHtml(prettyPhone(info.bookedBy.phone))} — the passenger has the trip code</div>` : ''}
     <div class="contact-row">
@@ -1564,6 +1614,7 @@ function sendDriverChat(text){
 }
 socket.on('trip:cancelledByRider', ({threadId, penalized})=>{
   currentDriverTrip = null;
+  try{ crashDisarm(); }catch(e){}
   stopSharingMyLocation();
   if (riderLocationMarker){ map.removeLayer(riderLocationMarker); riderLocationMarker = null; }
   document.getElementById('activeTripCard').classList.add('hidden');
@@ -1635,6 +1686,7 @@ socket.on('trip:driverArrived', ({threadId})=>{
 });
 
 socket.on('trip:started', ({threadId, vehicleType})=>{
+  if (role === 'driver' || (matchedInfo && matchedInfo.threadId === threadId)) crashArm(threadId);
   if (role === 'driver'){
     if (vehicleType) RG.vehicleType = vehicleType;
     say(seatBeltKey(vehicleType, true), null, { interrupt:true });
@@ -2384,6 +2436,7 @@ function updateWhenUI(fromFareConfig){
 document.querySelectorAll('#whenToggle [data-when]').forEach(b=> b.onclick = ()=>{ bookLater = b.dataset.when === 'later'; updateWhenUI(); });
 
 async function submitBooking(){
+  if (document.getElementById('womenOnly')?.checked){ toast('Women drivers only works for rides now, not booked rides yet. Untick it or choose Now.'); return; }
   const t = document.getElementById('bookTime').value;
   const when = t ? new Date(t).getTime() : NaN;
   if (!when || when < Date.now() + 20*60*1000){ toast('Pick a time at least 20 minutes from now'); return; }
@@ -2762,10 +2815,11 @@ function receiptHtml(rc, viewer){
   const cur = rc.currency || currentCurrency;
   const when = rc.endedAt ? new Date(Number(rc.endedAt)).toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
   const other = viewer === 'driver' ? (rc.riderName || 'Customer') : (rc.driverName || 'Driver');
-  const card = rc.paymentMethod === 'card';
+  const card = !!rc.paymentMethod && rc.paymentMethod !== 'cash'; // paid in the app (card or mobile money)
+  const payName = payMethodName(rc.paymentMethod);
   const headline = viewer === 'driver'
-    ? (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.collect', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }))
-    : (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.pay', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }));
+    ? (card ? `Paid by ${payName} — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.collect', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }))
+    : (card ? `Paid by ${payName} — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.pay', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }));
   const row = (k, v)=> v ? `<div class="rc-row"><span>${k}</span><span>${v}</span></div>` : '';
   return `<div class="receipt">
     <div class="rc-label">${viewer === 'driver' ? tx('receipt.earnings') : tx('receipt.totalToPay')}</div>
@@ -2777,7 +2831,7 @@ function receiptHtml(rc, viewer){
       ${rc.dropName ? `<div class="rl"><span class="dot d"></span><div>${escapeHtml(rc.dropName)}</div></div>` : ''}
     </div>
     ${row('Agreed fare', `${cur} ${fmtUGX(rc.total)}`)}
-    ${row('Payment', card ? 'Card (Visa/Mastercard)' : 'Cash')}
+    ${row('Payment', rc.paymentMethod === 'card' ? 'Card (Visa/Mastercard)' : card ? payName : 'Cash')}
     ${rc.tip ? row('Tip', `${cur} ${fmtUGX(rc.tip)}`) : ''}
     ${row('Distance', rc.km ? `${rc.km} km` : '')}
     ${row('Time on trip', rc.minutes ? `${rc.minutes} min` : '')}
@@ -2796,14 +2850,14 @@ function showReceipt(rc, viewer, { speakIt = false } = {}){
   m.innerHTML = `<div class="sheet">${receiptHtml(rc, viewer)}
     ${viewer === 'rider' && recent && !rc.tip && rc.total > 0 ? tipBlockHtml(rc) : ''}
     ${viewer === 'rider' && rc.tripId ? `<button class="link-btn" data-lost="${escapeHtml(rc.tripId)}">🧳 I left something in the vehicle</button>` : ''}
-    <button class="btn btn-primary" data-rc="ok">${viewer === 'driver' ? (rc.paymentMethod === 'card' ? 'Done' : 'Cash received') : 'Done'}</button>
+    <button class="btn btn-primary" data-rc="ok">${viewer === 'driver' ? (rc.paymentMethod && rc.paymentMethod !== 'cash' ? 'Done' : 'Cash received') : 'Done'}</button>
     <button class="btn btn-outline" data-rc="share">Share receipt</button></div>`;
   m.onclick = async (e)=>{
     const a = e.target.dataset.rc;
     if (a === 'ok' || e.target === m) m.remove();
     if (a === 'share'){
       const cur = rc.currency || currentCurrency;
-      const text = `GoFair trip receipt\n${rc.pickupName || ''}${rc.dropName ? ' → ' + rc.dropName : ''}\nTotal: ${cur} ${fmtUGX(rc.total)} (${rc.paymentMethod === 'card' ? 'card' : 'cash'})\nDriver: ${rc.driverName || ''} ${rc.vehicle || ''}\nDate: ${new Date(Number(rc.endedAt)).toLocaleString()}\nTrip ID: ${rc.tripId || ''}`;
+      const text = `GoFair trip receipt\n${rc.pickupName || ''}${rc.dropName ? ' → ' + rc.dropName : ''}\nTotal: ${cur} ${fmtUGX(rc.total)} (${payMethodName(rc.paymentMethod || 'cash')})\nDriver: ${rc.driverName || ''} ${rc.vehicle || ''}\nDate: ${new Date(Number(rc.endedAt)).toLocaleString()}\nTrip ID: ${rc.tripId || ''}`;
       if (navigator.share){ try{ await navigator.share({ title:'GoFair receipt', text }); return; }catch(err){} }
       try{ await navigator.clipboard.writeText(text); toast('Receipt copied'); }catch(err){}
     }
@@ -2812,8 +2866,10 @@ function showReceipt(rc, viewer, { speakIt = false } = {}){
   if (speakIt){
     const cur = rc.currency || currentCurrency;
     const amount = `${fmtUGX(rc.total)} ${cur === 'UGX' ? 'Uganda shillings' : cur === 'KES' ? 'Kenya shillings' : cur === 'ZMW' ? 'kwacha' : cur === 'MWK' ? 'kwacha' : cur === 'RWF' ? 'Rwanda francs' : cur === 'BWP' ? 'pula' : cur === 'USD' ? 'dollars' : cur === 'SSP' ? 'South Sudanese pounds' : cur}`;
-    if (viewer === 'rider') say(rc.paymentMethod === 'card' ? 'voice.doneCard' : 'voice.donePay', { name: rc.driverName || 'your driver', amount }, { interrupt:true });
-    else if (rc.paymentMethod === 'card') speak(`Trip complete. The customer paid ${amount} by card.`, { interrupt:true });
+    const paidInApp = rc.paymentMethod && rc.paymentMethod !== 'cash';
+    const methodWord = (lang)=> rc.paymentMethod === 'card' ? trl(lang, 'pay.card') : payMethodName(rc.paymentMethod);
+    if (viewer === 'rider') say(paidInApp ? 'voice.doneCard' : 'voice.donePay', { name: rc.driverName || 'your driver', amount, method: methodWord }, { interrupt:true });
+    else if (paidInApp) speak(`Trip complete. The customer paid ${amount} by ${payMethodName(rc.paymentMethod)}.`, { interrupt:true });
     else say('voice.collect', { name: rc.riderName || 'the customer', amount }, { interrupt:true });
   }
 }
@@ -3121,6 +3177,28 @@ async function submitWeeklySelfie(file){
 }
 socket.on('driver:selfieCheck', renderSelfieCheck);
 
+// =================== Women-only requests (provider side) ===================
+function renderWomenOnly(st){
+  const c = document.getElementById('womenOnlyCard'); if (!c || !st) return;
+  c.innerHTML = st.verified
+    ? `<div class="rg-head"><b>👩 Women-only requests: on</b></div><div class="sub" style="margin:0;">GoFair confirmed you, so you also receive requests from women who asked for a woman driver.</div><button class="link-btn" data-wo="off">Stop receiving them</button>`
+    : st.claimed
+      ? `<div class="rg-head"><b>👩 Women-only requests: waiting for GoFair</b></div><div class="sub" style="margin:0;">We check your registration selfie, usually within a day. You keep receiving all other requests meanwhile.</div><button class="link-btn" data-wo="off">Cancel</button>`
+      : `<div class="rg-head"><b>👩 Are you a woman provider?</b></div><div class="sub" style="margin:0;">Some women riders ask for a woman driver. Opt in to receive those requests too.</div><button class="btn btn-outline" data-wo="on" style="margin-top:8px;">Yes — I'm a woman, send me women-only requests</button>`;
+  c.classList.remove('hidden');
+  c.querySelectorAll('[data-wo]').forEach(b=> b.onclick = async ()=>{
+    try{
+      const r = await (await fetch('/api/driver/women-only', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ on: b.dataset.wo === 'on' }) })).json();
+      renderWomenOnly(r);
+    }catch(e){ toast('Could not update — try again'); }
+  });
+}
+async function loadWomenOnly(){
+  if (!driverToken) return;
+  try{ renderWomenOnly(await (await fetch('/api/driver/women-only', { headers:{ Authorization:`Bearer ${driverToken}` } })).json()); }catch(e){}
+}
+socket.on('driver:womenOnly', (st)=>{ renderWomenOnly(st); if (st.verified) toast('GoFair confirmed you for women-only requests'); });
+
 // =================== Demand map for providers ===================
 const DEMAND = { on:false, layer:null, timer:null };
 async function loadDemand(fit){
@@ -3379,6 +3457,251 @@ async function pollCardPayment(paymentId){
   resetCardPayUI();
 }
 
+// ---- Pay the fare by mobile money ----
+const MM_NAMES = { momo:'MTN MoMo', airtel:'Airtel Money', mpesa:'M-Pesa', card:'card', cash:'cash' };
+function payMethodName(m){ return MM_NAMES[m] || m || 'cash'; }
+function countryMobileMoney(){
+  const c = (window.__countryCfg || []).find(x=> x.code === myCountry);
+  return (c && c.mobileMoney) || [];
+}
+function renderMobileMoneyPay(gettingPaid){
+  const box = document.getElementById('mmPayBox');
+  const list = gettingPaid ? [] : countryMobileMoney();
+  box.classList.toggle('hidden', !list.length);
+  document.getElementById('mmPayBtns').innerHTML = list.map(m=>`<button class="btn mm-${m}" data-mmpay="${m}">Pay with ${MM_NAMES[m]}</button>`).join('');
+  const ph = document.getElementById('mmPayPhone'); if (!ph.value) ph.value = /^guest/.test(myPhone) ? '' : myPhone;
+  document.getElementById('cardPayWaiting').querySelector('p').textContent = 'Confirming your payment…';
+}
+document.getElementById('mmPayBtns').addEventListener('click', async (e)=>{
+  const b = e.target.closest('[data-mmpay]'); if (!b || !matchedInfo) return;
+  const provider = b.dataset.mmpay, payPhone = document.getElementById('mmPayPhone').value.trim();
+  if (payPhone.replace(/\D/g,'').length < 9){ toast('Enter the mobile money number to pay from'); return; }
+  document.querySelectorAll('[data-mmpay]').forEach(x=> x.disabled = true);
+  document.getElementById('btnPayByCard').disabled = true;
+  const w = document.getElementById('cardPayWaiting');
+  w.querySelector('p').textContent = `Check your phone and approve the ${MM_NAMES[provider]} payment…`;
+  w.classList.remove('hidden');
+  try{
+    const res = await fetch('/api/rider/fare/mobile/initiate', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ threadId: matchedInfo.threadId, riderPhone: myPhone, provider, payPhone }) });
+    const data = await res.json();
+    if (!res.ok){ toast(data.error || 'Could not start payment'); resetMmPayUI(); return; }
+    if (data.simulated) toast(`Test mode: ${MM_NAMES[provider]} isn't connected yet, so this payment confirms itself in a few seconds`);
+    pollMobilePayment(data.paymentId, provider);
+  }catch(err){ toast('Something went wrong — try again'); resetMmPayUI(); }
+});
+function resetMmPayUI(){
+  document.querySelectorAll('[data-mmpay]').forEach(x=> x.disabled = false);
+  resetCardPayUI();
+}
+async function pollMobilePayment(paymentId, provider){
+  for (let i=0;i<40;i++){
+    await new Promise(r=>setTimeout(r,3000));
+    try{
+      const data = await (await fetch(`/api/rider/fare/pay/${paymentId}/status`)).json();
+      if (data.status === 'completed') return; // trip:completed moves to the Done screen
+      if (data.status === 'failed'){ toast(`${MM_NAMES[provider]} payment was not completed. Try again or pay cash.`); resetMmPayUI(); return; }
+      if (data.status === 'payout_failed'){ toast('Your payment went through, but there was an issue paying the driver — support will follow up.'); resetMmPayUI(); return; }
+    }catch(err){}
+  }
+  toast('Still waiting for the payment — approve it on your phone, or pay cash');
+  resetMmPayUI();
+}
+socket.on('trip:paymentPending', ({ method, amount, currency })=>{
+  let b = document.getElementById('driverPayBanner');
+  if (!b){ b = document.createElement('div'); b.id = 'driverPayBanner'; b.className = 'selfie-card'; document.getElementById('activeTripCard')?.prepend(b); }
+  b.innerHTML = `<b>💳 Customer is paying ${currency} ${fmtUGX(amount)} by ${method}</b><div class="sub" style="margin:0;">Don't collect cash. The trip completes by itself once the payment goes through.</div>`;
+  toast(`Customer is paying by ${method}`);
+});
+socket.on('trip:paymentFailed', ()=>{
+  const b = document.getElementById('driverPayBanner'); if (b) b.remove();
+  toast('The customer\'s mobile money payment did not go through — collect cash instead');
+});
+
+// =================== Pickup points (landmarks) ===================
+const PP = { choosing:false, seq:0, cache:{} };
+const PP_ICON = { fuel:'⛽', bank:'🏦', hospital:'🏥', clinic:'🏥', pharmacy:'💊', school:'🏫', university:'🎓', college:'🎓', place_of_worship:'⛪', marketplace:'🛒', bus_station:'🚌', bus_stop:'🚏', police:'🚓', restaurant:'🍽️', cafe:'☕', supermarket:'🛒', mall:'🏬', hotel:'🏨', stadium:'🏟️', station:'🚉', fast_food:'🍔', post_office:'📮' };
+function ppQuery(lat, lng){
+  return `[out:json][timeout:20];(
+    nwr(around:220,${lat},${lng})["name"]["amenity"~"^(fuel|bank|hospital|clinic|pharmacy|school|university|college|place_of_worship|marketplace|bus_station|police|restaurant|cafe|fast_food|post_office)$"];
+    nwr(around:220,${lat},${lng})["name"]["shop"~"^(supermarket|mall)$"];
+    nwr(around:220,${lat},${lng})["name"]["tourism"="hotel"];
+    nwr(around:220,${lat},${lng})["name"]["leisure"="stadium"];
+    node(around:220,${lat},${lng})["name"]["highway"="bus_stop"];
+  );out center 40;`;
+}
+async function suggestPickupPoints(latlng){
+  const row = document.getElementById('pickupPoints');
+  const note = document.getElementById('pickupNote');
+  if (!['ride','delivery','cargo'].includes(selectedCategory)){ row.classList.add('hidden'); note.classList.add('hidden'); return; }
+  note.classList.remove('hidden');
+  const seq = ++PP.seq;
+  const key = latlng[0].toFixed(3) + ',' + latlng[1].toFixed(3);
+  let places = PP.cache[key];
+  if (!places && !dataSaverOn()){
+    for (const url of RG_OVERPASS){
+      try{
+        const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(ppQuery(latlng[0], latlng[1])), signal: AbortSignal.timeout ? AbortSignal.timeout(25000) : undefined });
+        if (!res.ok) continue;
+        const data = await res.json();
+        const seen = new Set();
+        places = (data.elements || []).map(el=>{
+          const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon, t = el.tags || {};
+          if (lat == null || !t.name || seen.has(t.name)) return null; seen.add(t.name);
+          const kind = t.amenity || t.shop || t.tourism || t.leisure || (t.highway === 'bus_stop' ? 'bus_stop' : 'place');
+          return { name: t.name, lat, lng, kind, d: rgDist({lat:latlng[0], lng:latlng[1]}, {lat, lng}) };
+        }).filter(Boolean).sort((a,b)=> a.d - b.d).slice(0, 6);
+        PP.cache[key] = places;
+        break;
+      }catch(e){}
+    }
+  }
+  if (seq !== PP.seq) return;
+  if (!places || !places.length){ row.classList.add('hidden'); return; }
+  row.innerHTML = '<span class="pp-lbl">Meet at:</span>' + places.map((p, i)=>`<button class="pp-chip" data-pp="${i}">${PP_ICON[p.kind] || '📍'} ${escapeHtml(p.name)} · ${Math.max(10, Math.round(p.d/10)*10)} m</button>`).join('');
+  row.classList.remove('hidden');
+  row.querySelectorAll('[data-pp]').forEach(b=> b.onclick = async ()=>{
+    const p = places[Number(b.dataset.pp)];
+    PP.choosing = true;
+    try{ await setPickup([p.lat, p.lng], p.name); }finally{ PP.choosing = false; }
+    row.querySelectorAll('.pp-chip').forEach(x=> x.classList.toggle('on', x === b));
+    toast(`Pickup set at ${p.name} — easy for the driver to find`);
+  });
+}
+function dataSaverOn(){ try{ return !!dataSaver; }catch(e){ return false; } }
+
+// =================== Rider photo check ===================
+async function refreshRiderPhotoCard(){
+  const card = document.getElementById('riderPhotoCard');
+  if (!myPhone || /^guest/.test(myPhone)){ card.classList.add('hidden'); return; }
+  try{
+    const st = await (await fetch('/api/rider/photo-status?phone=' + encodeURIComponent(myPhone))).json();
+    card.classList.toggle('hidden', !!st.verified);
+  }catch(e){}
+}
+document.getElementById('riderPhotoInput').onchange = async (e)=>{
+  const f = e.target.files[0]; if (!f) return;
+  try{
+    toast('Saving your photo…');
+    const selfie = await shrinkImage(f, 700);
+    const r = await (await fetch('/api/rider/photo', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ phone: myPhone, name: myName, selfie, riderToken: (typeof riderToken !== 'undefined' ? riderToken : ''), country: myCountry }) })).json();
+    if (r.error){ toast(r.error); return; }
+    toast('Photo added — drivers will see you\'re a verified customer');
+    document.getElementById('riderPhotoCard').classList.add('hidden');
+  }catch(err){ toast('Could not save the photo — try again'); }
+  e.target.value = '';
+};
+onReady(()=> setTimeout(refreshRiderPhotoCard, 800));
+async function loadRiderPhoto(threadId){
+  const box = document.getElementById('riderPhotoBox'); if (!box || !driverToken) return;
+  try{
+    const res = await fetch('/api/driver/rider-photo/' + encodeURIComponent(threadId), { headers:{ Authorization:`Bearer ${driverToken}` } });
+    if (!res.ok) return;
+    box.querySelector('img').src = URL.createObjectURL(await res.blob());
+    box.classList.remove('hidden');
+  }catch(e){}
+}
+
+// =================== Crash detection ===================
+// During a started trip the phone's motion sensor watches for a hard impact
+// at speed followed by a stop. Then it asks "Were you in a crash?" and, if
+// there's no answer in 30 seconds (or the person taps "I need help"),
+// GoFair's safety team and the rider's trusted contacts are alerted.
+const CRASH = { threadId:null, speeds:[], watchId:null, lastSpike:0, asking:false, permAsked:false };
+const CRASH_G = 30;          // m/s² of sudden acceleration (about 3 g) — a hard knock, not a pothole
+const CRASH_MIN_KMH = 20;    // only counts if moving at least this fast just before
+function crashSpeedRecent(){
+  const now = Date.now();
+  CRASH.speeds = CRASH.speeds.filter(s=> now - s.at < 15000);
+  return CRASH.speeds.reduce((m, s)=> Math.max(m, s.kmh), 0);
+}
+function crashSpeedNow(){ const s = CRASH.speeds[CRASH.speeds.length - 1]; return s && Date.now() - s.at < 6000 ? s.kmh : null; }
+function onCrashMotion(e){
+  if (!CRASH.threadId || CRASH.asking) return;
+  const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null;
+  let mag;
+  if (a) mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+  else if (e.accelerationIncludingGravity){ const g = e.accelerationIncludingGravity; mag = Math.abs(Math.hypot(g.x || 0, g.y || 0, g.z || 0) - 9.81); }
+  if (!(mag > CRASH_G)) return;
+  const now = Date.now();
+  if (now - CRASH.lastSpike < 60000) return;
+  CRASH.lastSpike = now;
+  const before = crashSpeedRecent();
+  if (CRASH.speeds.length && before < CRASH_MIN_KMH) return; // slow or parked: probably a dropped phone
+  // Wait a few seconds: a real crash ends with the vehicle stopped.
+  setTimeout(()=>{
+    const v = crashSpeedNow();
+    if (v != null && v > 12) return; // still moving normally
+    askCrash();
+  }, 5000);
+}
+function crashArm(threadId){
+  if (CRASH.threadId === threadId) return;
+  crashDisarm();
+  CRASH.threadId = threadId; CRASH.speeds = [];
+  if ('geolocation' in navigator){
+    try{
+      CRASH.watchId = navigator.geolocation.watchPosition(p=>{
+        let kmh = p.coords.speed != null && p.coords.speed >= 0 ? p.coords.speed * 3.6 : null;
+        const last = CRASH._lastPos;
+        if (kmh == null && last){ const dt = (p.timestamp - last.t) / 1000; if (dt > 0) kmh = rgDist(last, { lat:p.coords.latitude, lng:p.coords.longitude }) / dt * 3.6; }
+        CRASH._lastPos = { lat:p.coords.latitude, lng:p.coords.longitude, t:p.timestamp };
+        if (kmh != null && kmh < 250) CRASH.speeds.push({ kmh, at: Date.now() });
+      }, ()=>{}, { enableHighAccuracy:true, maximumAge:2000 });
+    }catch(e){}
+  }
+  const start = ()=> window.addEventListener('devicemotion', onCrashMotion);
+  // iPhones ask permission for motion, and only after a tap.
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'){
+    const ask = ()=>{ document.removeEventListener('click', ask, true); DeviceMotionEvent.requestPermission().then(r=>{ if (r === 'granted') start(); }).catch(()=>{}); };
+    document.addEventListener('click', ask, true);
+  } else start();
+}
+function crashDisarm(){
+  CRASH.threadId = null;
+  window.removeEventListener('devicemotion', onCrashMotion);
+  if (CRASH.watchId != null){ try{ navigator.geolocation.clearWatch(CRASH.watchId); }catch(e){} CRASH.watchId = null; }
+}
+function askCrash(){
+  if (!CRASH.threadId || CRASH.asking) return;
+  CRASH.asking = true;
+  const threadId = CRASH.threadId;
+  const emergency = ((window.__countryCfg || []).find(c=> c.code === myCountry) || {}).emergencyNumber;
+  try{ navigator.vibrate && navigator.vibrate([500,200,500,200,500]); }catch(e){}
+  try{ ringBurst && ringBurst(); }catch(e){}
+  speak('Were you in a crash? If you need help, tap I need help. If you are okay, tap I am okay.', { interrupt:true });
+  const m = document.createElement('div');
+  m.className = 'safety-modal'; m.id = 'crashModal';
+  let left = 30;
+  m.innerHTML = `<div class="sheet">
+    <h3>💥 Were you in a crash?</h3>
+    <p>Your phone felt a hard knock and the vehicle stopped. If we don't hear from you in <b id="crashLeft">${left}</b> seconds, GoFair's safety team${role === 'rider' ? ' and your trusted contacts' : ''} will be alerted.</p>
+    ${emergency ? `<a class="btn btn-primary" style="background:var(--rust);" href="tel:${emergency}">🚨 Call emergency (${emergency})</a>` : ''}
+    <button class="btn btn-outline" data-c="help" style="border-color:var(--rust);color:var(--rust);">I need help — alert GoFair</button>
+    <button class="btn btn-primary" data-c="ok">I'm okay</button>
+  </div>`;
+  document.body.appendChild(m);
+  const finish = ()=>{ clearInterval(timer); CRASH.asking = false; m.remove(); };
+  const send = (auto)=>{
+    socket.emit('trip:crash', { threadId, auto }, (r)=>{
+      toast(r && r.ok ? `GoFair safety team alerted${r.contactsTexted ? ' and ' + r.contactsTexted + ' contact(s) texted' : ''}. Stay safe — help is coming.` : 'Could not reach GoFair — call the emergency number.');
+    });
+  };
+  const timer = setInterval(()=>{
+    left -= 1; const el = document.getElementById('crashLeft'); if (el) el.textContent = left;
+    if (left <= 0){ finish(); send(true); }
+  }, 1000);
+  m.onclick = (e)=>{
+    const c = e.target.dataset.c;
+    if (c === 'ok'){ finish(); toast('Glad you\'re okay. Drive safely.'); }
+    if (c === 'help'){ finish(); send(false); }
+  };
+}
+socket.on('trip:crashReported', ({ by })=>{
+  toast(by === 'rider' ? '⚠️ The customer\'s phone reported a possible crash. GoFair has been alerted — please check on them.' : '⚠️ The driver\'s phone reported a possible crash. GoFair has been alerted.');
+});
+
 let selectedRatingStars = 0;
 document.querySelectorAll('#starRow .star').forEach(star=>{
   star.onclick = ()=>{
@@ -3395,6 +3718,7 @@ document.querySelectorAll('#starRow .star').forEach(star=>{
 });
 
 socket.on('trip:completed', (info)=>{
+  crashDisarm();
   stopSharingMyLocation();
   if (CALL.state !== 'idle') endCall();
   if (info.receipt) showReceipt(info.receipt, info.role === 'rider' ? 'rider' : 'driver', { speakIt: true });
@@ -3412,6 +3736,7 @@ socket.on('trip:completed', (info)=>{
     if (info.hasRider && (info.serviceCategory || 'ride') === 'ride') askDriverToRateRider(info.threadId);
     if (info.paidByCard){
       toast(`Trip complete — paid out to your mobile money, minus ${Math.round(currentCommissionRate*100)}% commission`);
+      const pb = document.getElementById('driverPayBanner'); if (pb) pb.remove();
     } else {
       toast(`Trip complete — ${currentCurrency} ${fmtUGX(Math.round(info.price*currentCommissionRate))} commission deducted`);
     }
@@ -3678,6 +4003,8 @@ function renderDriverRequests(){
       </div>
       <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
       ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
+      <div>${r.womenOnly ? '<span class="req-badge wo">👩 Women-only request</span>' : ''}${r.riderPhotoVerified ? '<span class="req-badge ph">📸 Photo-verified customer</span>' : ''}</div>
+      ${r.pickupNote ? `<div class="req-note">📝 ${escapeHtml(r.pickupNote)}</div>` : ''}
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
@@ -3882,7 +4209,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); }
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); loadWomenOnly(); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;

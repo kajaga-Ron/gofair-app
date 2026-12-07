@@ -10,6 +10,7 @@
  */
 window.GOFAIR_I18N = {
   en: {
+    'pay.card': 'card',
     _name: 'English', _speech: 'en',
     'lang.label': 'Language',
     'welcome.tag': "Name your price.<br>Get where you're going.",
@@ -52,7 +53,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Trip started. Make sure your passenger is wearing a helmet. Ride safely.',
     'voice.arrived': 'Your driver has arrived. Check the number plate, then give the driver your trip code.',
     'voice.donePay': 'Trip complete. Please pay {name} {amount}. Thank you for riding with GoFair.',
-    'voice.doneCard': 'Trip complete. {amount} was paid by card. Thank you for riding with GoFair.',
+    'voice.doneCard': 'Trip complete. {amount} was paid by {method}. Thank you for riding with GoFair.',
     'voice.collect': 'Trip complete. Please collect {amount} from {name}.',
     'voice.newRequest': 'New request{dist}. Pickup at {pickup}. Offer {fare}.',
     'voice.distNear': ', less than a kilometre away', 'voice.distKm': ', {km} kilometres away',
@@ -72,6 +73,7 @@ window.GOFAIR_I18N = {
   },
 
   sw: {
+    'pay.card': 'kadi',
     _name: 'Kiswahili', _speech: 'sw',
     'lang.label': 'Lugha',
     'welcome.tag': 'Taja bei yako.<br>Fika unakoenda.',
@@ -114,7 +116,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Safari imeanza. Hakikisha abiria amevaa kofia ngumu. Endesha kwa usalama.',
     'voice.arrived': 'Dereva wako amefika. Angalia namba ya gari, kisha mpe dereva namba ya safari yako.',
     'voice.donePay': 'Safari imekamilika. Tafadhali mlipe {name} {amount}. Asante kwa kusafiri na GoFair.',
-    'voice.doneCard': 'Safari imekamilika. {amount} imelipwa kwa kadi. Asante kwa kusafiri na GoFair.',
+    'voice.doneCard': 'Safari imekamilika. {amount} imelipwa kwa {method}. Asante kwa kusafiri na GoFair.',
     'voice.collect': 'Safari imekamilika. Tafadhali pokea {amount} kutoka kwa {name}.',
     'voice.newRequest': 'Ombi jipya{dist}. Kuchukuliwa {pickup}. Ofa {fare}.',
     'voice.distNear': ', chini ya kilomita moja', 'voice.distKm': ', kilomita {km}',
@@ -134,6 +136,7 @@ window.GOFAIR_I18N = {
   },
 
   fr: {
+    'pay.card': 'carte',
     _name: 'Français', _speech: 'fr',
     'lang.label': 'Langue',
     'welcome.tag': 'Fixez votre prix.<br>Allez où vous voulez.',
@@ -176,7 +179,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Trajet commencé. Assurez-vous que le passager porte un casque. Roulez prudemment.',
     'voice.arrived': 'Votre chauffeur est arrivé. Vérifiez la plaque, puis donnez-lui votre code de trajet.',
     'voice.donePay': 'Trajet terminé. Veuillez payer {amount} à {name}. Merci d’avoir voyagé avec GoFair.',
-    'voice.doneCard': 'Trajet terminé. {amount} ont été payés par carte. Merci d’avoir voyagé avec GoFair.',
+    'voice.doneCard': 'Trajet terminé. {amount} ont été payés par {method}. Merci d’avoir voyagé avec GoFair.',
     'voice.collect': 'Trajet terminé. Veuillez encaisser {amount} auprès de {name}.',
     'voice.newRequest': 'Nouvelle demande{dist}. Départ à {pickup}. Offre {fare}.',
     'voice.distNear': ', à moins d’un kilomètre', 'voice.distKm': ', à {km} kilomètres',
@@ -196,6 +199,7 @@ window.GOFAIR_I18N = {
   },
 
   lg: {
+    'pay.card': 'kaadi',
     _name: 'Luganda', _speech: 'lg',
     'lang.label': 'Olulimi',
     'welcome.tag': 'Gamba ssente z’oyagala okusasula.<br>Tuuka gy’ogenda.',
@@ -238,7 +242,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Olugendo lutandise. Kakasa nti omusaabaze ayambadde enkoofiira. Vuga n’obwegendereza.',
     'voice.arrived': 'Ddereeva wo atuuse. Kebera ennamba ya mmotoka, olwo omuwe ennamba y’olugendo lwo.',
     'voice.donePay': 'Olugendo luwedde. Sasula {name} {amount}. Webale kutambula ne GoFair.',
-    'voice.doneCard': 'Olugendo luwedde. {amount} zisasuddwa na kaadi. Webale kutambula ne GoFair.',
+    'voice.doneCard': 'Olugendo luwedde. {amount} zisasuddwa na {method}. Webale kutambula ne GoFair.',
     'voice.collect': 'Olugendo luwedde. Funa {amount} okuva ewa {name}.',
     'voice.newRequest': 'Ekisabo ekipya{dist}. Okunonya e {pickup}. Bbeeyi {fare}.',
     'voice.distNear': ', wansi wa kilomita emu', 'voice.distKm': ', kilomita {km}',
@@ -258,6 +262,7 @@ window.GOFAIR_I18N = {
   },
 
   rw: {
+    'pay.card': 'ikarita',
     _name: 'Kinyarwanda', _speech: 'rw',
     'lang.label': 'Ururimi',
     'welcome.tag': 'Shyiraho igiciro cyawe.<br>Ugere aho ujya.',
@@ -300,7 +305,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Urugendo rwatangiye. Reba ko umugenzi yambaye kasike. Twara witonze.',
     'voice.arrived': 'Umushoferi wawe yageze. Reba pulaki, hanyuma umuhe kode y’urugendo rwawe.',
     'voice.donePay': 'Urugendo rurangiye. Ishyura {name} {amount}. Murakoze gukoresha GoFair.',
-    'voice.doneCard': 'Urugendo rurangiye. {amount} yishyuwe ku ikarita. Murakoze gukoresha GoFair.',
+    'voice.doneCard': 'Urugendo rurangiye. {amount} yishyuwe hakoreshejwe {method}. Murakoze gukoresha GoFair.',
     'voice.collect': 'Urugendo rurangiye. Akira {amount} kuri {name}.',
     'voice.newRequest': 'Ubusabe bushya{dist}. Gufatira {pickup}. Igiciro {fare}.',
     'voice.distNear': ', munsi ya kilometero imwe', 'voice.distKm': ', kilometero {km}',
@@ -320,6 +325,7 @@ window.GOFAIR_I18N = {
   },
 
   ny: {
+    'pay.card': 'khadi',
     _name: 'Chichewa / Nyanja', _speech: 'ny',
     'lang.label': 'Chilankhulo',
     'welcome.tag': 'Tchulani mtengo wanu.<br>Fikani komwe mukupita.',
@@ -362,7 +368,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Ulendo wayamba. Onetsetsani kuti wokwera wavala chisoti. Yendetsani mosamala.',
     'voice.arrived': 'Dalaivala wanu wafika. Yang’anani nambala ya galimoto, kenako mpatseni khodi ya ulendo wanu.',
     'voice.donePay': 'Ulendo watha. Chonde lipirani {name} {amount}. Zikomo poyenda ndi GoFair.',
-    'voice.doneCard': 'Ulendo watha. {amount} zalipiridwa ndi khadi. Zikomo poyenda ndi GoFair.',
+    'voice.doneCard': 'Ulendo watha. {amount} zalipiridwa ndi {method}. Zikomo poyenda ndi GoFair.',
     'voice.collect': 'Ulendo watha. Chonde landirani {amount} kuchokera kwa {name}.',
     'voice.newRequest': 'Pempho latsopano{dist}. Kokwerera {pickup}. Mtengo {fare}.',
     'voice.distNear': ', pasanathe kilomita imodzi', 'voice.distKm': ', makilomita {km}',
@@ -382,6 +388,7 @@ window.GOFAIR_I18N = {
   },
 
   bem: {
+    'pay.card': 'kaadi',
     _name: 'Ichibemba', _speech: 'bem',
     'lang.label': 'Ululimi',
     'welcome.tag': 'Lumbulweni umutengo wenu.<br>Fikeni uko muleya.',
@@ -424,7 +431,7 @@ window.GOFAIR_I18N = {
     'voice.driverBike': 'Ulwendo nalutendeka. Moneni ukuti umupyungi nafwala ingowani. Endesheni bwino.',
     'voice.arrived': 'Umwendesha wenu nafika. Moneni inambala ya motoka, lyena mupeeni ikodi lya lwendo lwenu.',
     'voice.donePay': 'Ulwendo nalupwa. Mukwai lipileni {name} {amount}. Natotela ukwenda na GoFair.',
-    'voice.doneCard': 'Ulwendo nalupwa. {amount} nalipilwa na kaadi. Natotela ukwenda na GoFair.',
+    'voice.doneCard': 'Ulwendo nalupwa. {amount} nalipilwa na {method}. Natotela ukwenda na GoFair.',
     'voice.collect': 'Ulwendo nalupwa. Mukwai pokeleleni {amount} kuli {name}.',
     'voice.newRequest': 'Ukulomba kupya{dist}. Ukusenda pa {pickup}. Umutengo {fare}.',
     'voice.distNear': ', pe samba lya kilomita imo',

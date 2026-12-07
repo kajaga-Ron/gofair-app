@@ -68,6 +68,7 @@
       <button data-section="topups">Wallet top-ups</button>
       <button data-section="reports">Safety reports</button>
       <button data-section="selfies">Selfie checks</button>
+      <button data-section="women">Women drivers</button>
       <button data-section="rates">Rates &amp; commission</button>
     </div>
 
@@ -109,6 +110,13 @@
       </div>
       <div id="selfieList"></div>
       <div class="empty hidden" id="selfieEmpty">Nothing to check.</div>
+    </div>
+
+    <div id="womenSection" class="hidden">
+      <h1>Women-only requests</h1>
+      <p class="sub">Women providers who asked to receive requests from riders who want a woman driver. Check the registration selfie before confirming. Only confirmed providers see these requests.</p>
+      <div id="womenList"></div>
+      <div class="empty hidden" id="womenEmpty">No providers have asked yet.</div>
     </div>
 
     <div id="ratesSection" class="hidden">
@@ -246,6 +254,8 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     document.getElementById('reportsSection').classList.toggle('hidden', section!=='reports');
     document.getElementById('ratesSection').classList.toggle('hidden', section!=='rates');
     document.getElementById('selfiesSection').classList.toggle('hidden', section!=='selfies');
+    document.getElementById('womenSection').classList.toggle('hidden', section!=='women');
+    if (section === 'women') loadWomen();
     if (section === 'selfies') loadSelfieChecks();
     if (section === 'topups') loadTopups();
     if (section === 'reports') loadReports();
@@ -386,6 +396,29 @@ async function reviewSelfie(id, decision, note){
   const res = await fetch(`/api/admin/selfie-checks/${id}/review`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${adminToken}` }, body: JSON.stringify({ decision, note }) });
   if (!res.ok){ alert('Action failed — your session may have expired.'); return; }
   loadSelfieChecks();
+}
+
+async function loadWomen(){
+  const res = await fetch('/api/admin/women-only', { headers: { Authorization: `Bearer ${adminToken}` } });
+  const list = res.ok ? (await res.json()).providers || [] : [];
+  const wrap = document.getElementById('womenList'); wrap.innerHTML = '';
+  document.getElementById('womenEmpty').classList.toggle('hidden', list.length > 0);
+  list.forEach(d=>{
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `<div class="card-top"><div><div class="name">${escapeHtml(d.fullName)}</div>
+      <div class="meta">${escapeHtml(d.phone)} · ${escapeHtml(d.country)} · ${escapeHtml(d.serviceCategory)}${d.vehiclePlate ? ' · ' + escapeHtml(d.vehiclePlate) : ''} · asked ${new Date(d.claimedAt).toLocaleDateString()}</div></div>
+      <span class="badge ${d.verified ? 'approved' : 'pending'}">${d.verified ? 'confirmed' : 'to check'}</span></div>
+      <div class="docs"><div class="doc"><img class="doc-img"><span>Registration selfie</span></div></div>
+      <div class="actions">${d.verified ? '<button class="btn-reject">Remove</button>' : '<button class="btn-approve">Confirm — woman provider</button><button class="btn-reject">Decline</button>'}</div>`;
+    loadAuthImage(card.querySelector('.doc-img'), `/api/admin/drivers/${d.id}/document/selfie`);
+    const set = async (verified)=>{
+      const r = await fetch(`/api/admin/women-only/${d.id}`, { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`}, body: JSON.stringify({ verified }) });
+      if (!r.ok) alert('Action failed — your session may have expired.'); loadWomen();
+    };
+    card.querySelector('.btn-approve')?.addEventListener('click', ()=> set(true));
+    card.querySelector('.btn-reject')?.addEventListener('click', ()=> set(false));
+    wrap.appendChild(card);
+  });
 }
 
 async function loadReports(){

@@ -84,11 +84,11 @@ function kmBetween(a, b) {
 
 // Online providers who offer this service in this country and are near the pickup
 // (or whose position we don't know recently — better to ring than to miss them).
-async function notifyProvidersOfRequest({ country, category, subType, pickup, radiusKm, payload, excludeDriverIds = [] }) {
+async function notifyProvidersOfRequest({ country, category, subType, pickup, radiusKm, payload, excludeDriverIds = [], womenOnly = false }) {
   if (!ready) return 0;
   const { rows } = await pool.query(
     `SELECT p.* FROM push_subscriptions p JOIN drivers d ON d.id = p.driver_id
-     WHERE p.online = TRUE AND d.status = 'approved' AND d.country = $1 AND (
+     WHERE p.online = TRUE AND d.status = 'approved' AND d.country = $1 ${womenOnly ? 'AND d.women_only_verified = TRUE' : ''} AND (
        (d.service_category = $2 AND d.vehicle_type = $3) OR EXISTS (
          SELECT 1 FROM driver_offerings o WHERE o.driver_id = d.id AND o.category = $2 AND o.sub_type = $3))`,
     [country, category, subType]);

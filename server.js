@@ -34,6 +34,7 @@ const extras = require('./extras');
 const bookings = require('./bookings');
 const push = require('./push');
 const selfiecheck = require('./selfiecheck');
+const trust = require('./trust');
 const auth = require('./auth');
 const sms = require('./sms');
 
@@ -305,6 +306,53 @@ app.get('/api/driver/demand', requireDriver, async (req, res) => {
   useRows.forEach(t => add(Number(t.pickup_lat), Number(t.pickup_lng), 1, false));
   const list = [...cells.values()].sort((a, b) => b.weight - a.weight).slice(0, 60);
   res.json({ cells: list, basis: nearHour.length >= 5 ? 'time' : 'all', openNow: list.reduce((n, c) => n + c.open, 0), trips: useRows.length });
+});
+
+// ---------------- Rider photo check ----------------
+app.get('/api/rider/photo-status', async (req, res) => {
+  res.json(await trust.riderPhotoStatus(req.query.phone).catch(() => ({ verified: false })));
+});
+app.post('/api/rider/photo', async (req, res) => {
+  const { phone, name, selfie, riderToken } = req.body || {};
+  const proof = auth.verifyRiderToken(riderToken);
+  const proven = !!proof && auth.canonicalPhone(proof.phone, req.body?.country) === auth.canonicalPhone(phone, req.body?.country);
+  const r = await trust.saveRiderPhoto(phone, name, selfie, proven).catch(() => ({ error: 'Could not save your photo.' }));
+  res.status(r.error ? 400 : 200).json(r);
+});
+// The provider on an accepted trip can see the customer's photo.
+app.get('/api/driver/rider-photo/:threadId', requireDriver, async (req, res) => {
+  const t = threads.get(req.params.threadId);
+  if (!t || t.driverId !== req.driver.id || !['accepted', 'completed'].includes(t.status)) return res.status(404).end();
+  const data = await trust.riderPhoto(t.riderPhone);
+  const m = /^data:([^;]+);base64,(.+)$/.exec(data || '');
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]); res.set('Cache-Control', 'private, no-store'); res.send(Buffer.from(m[2], 'base64'));
+});
+app.get('/api/admin/riders/:phone/photo', requireAdmin, async (req, res) => {
+  const m = /^data:([^;]+);base64,(.+)$/.exec(await trust.riderPhoto(req.params.phone) || '');
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]); res.send(Buffer.from(m[2], 'base64'));
+});
+
+// ---------------- Women-only rides ----------------
+app.get('/api/driver/women-only', requireDriver, async (req, res) => res.json(await trust.womenOnlyStatus(req.driver.id)));
+app.post('/api/driver/women-only', requireDriver, async (req, res) => {
+  const st = await trust.claimWomenOnly(req.driver.id, !!req.body?.on);
+  const sid = driverSocketsByDriverId.get(req.driver.id);
+  if (sid) { const s = io.sockets.sockets.get(sid); if (s) s.data.womenOnly = st.verified; }
+  res.json(st);
+});
+app.get('/api/admin/women-only', requireAdmin, async (req, res) => res.json({ providers: await trust.listWomenOnly() }));
+app.post('/api/admin/women-only/:driverId', requireAdmin, async (req, res) => {
+  const r = await trust.setWomenOnlyVerified(req.params.driverId, !!req.body?.verified);
+  if (r.error) return res.status(404).json(r);
+  const sid = driverSocketsByDriverId.get(req.params.driverId);
+  if (sid) {
+    const d = await drivers.findById(req.params.driverId);
+    if (d) await admitDriverIfEligible(sid, d).catch(() => {});
+    io.to(sid).emit('driver:womenOnly', await trust.womenOnlyStatus(req.params.driverId));
+  }
+  res.json(r);
 });
 
 // ---------------- Weekly selfie check ----------------
@@ -670,6 +718,42 @@ app.post('/api/rider/fare/pay/initiate', async (req, res) => {
   }
 });
 
+// ---------------- Rider pays fare by mobile money (MoMo / Airtel / M-Pesa) ----------------
+// Same model as card: the rider's phone gets a payment prompt, GoFair
+// collects the fare, then pays the driver (fare minus commission) to their
+// mobile money. Runs in simulation until the provider keys are set.
+const MM_LABELS = { momo: 'MTN MoMo', airtel: 'Airtel Money', mpesa: 'M-Pesa' };
+app.post('/api/rider/fare/mobile/initiate', async (req, res) => {
+  const { threadId, riderPhone, provider, payPhone } = req.body || {};
+  const t = threads.get(threadId);
+  if (!t || t.status !== 'accepted' || t.riderPhone !== riderPhone) {
+    return res.status(400).json({ error: 'This trip is not ready for payment, or the details don\'t match.' });
+  }
+  const country = t.country || config.DEFAULT_COUNTRY;
+  const supported = config.getCountry(country).mobileMoney || [];
+  if (!supported.includes(provider)) return res.status(400).json({ error: 'That mobile money service is not available in this country.' });
+  const phone = String(payPhone || riderPhone).trim();
+  if (phone.replace(/\D/g, '').length < 9) return res.status(400).json({ error: 'Enter the mobile money number to pay from.' });
+  const currency = config.getCountry(country).currency;
+  const commissionRate = await drivers.getEffectiveCommissionRate(t.serviceCategory || 'ride', t.vehicleType);
+  const commission = Math.round(t.finalPrice * commissionRate * 100) / 100;
+  const payment = await drivers.createCardFarePayment({ threadId, driverId: t.driverId, riderPhone, fareAmount: t.finalPrice, commission, currency });
+  await drivers.updateCardFarePayment(payment.id, { method: provider });
+  try {
+    let result;
+    if (provider === 'momo') result = await payments.momoRequestToPay({ amount: t.finalPrice, phoneNumber: phone, externalId: payment.id, payerMessage: 'GoFair trip fare', payeeNote: 'GoFair trip', country });
+    else if (provider === 'airtel') result = await payments.airtelRequestToPay({ amount: t.finalPrice, phoneNumber: phone, reference: payment.id, country });
+    else result = await payments.mpesaRequestToPay({ amount: t.finalPrice, phoneNumber: phone, reference: payment.id });
+    await drivers.updateCardFarePayment(payment.id, { provider_ref: result.providerReferenceId });
+    const dsid = driverSocketsByDriverId.get(t.driverId);
+    if (dsid) io.to(dsid).emit('trip:paymentPending', { threadId, method: MM_LABELS[provider], amount: t.finalPrice, currency });
+    res.json({ paymentId: payment.id, simulated: !!result.simulated, amount: t.finalPrice, currency, label: MM_LABELS[provider] });
+  } catch (e) {
+    await drivers.updateCardFarePayment(payment.id, { status: 'failed', note: 'Could not start payment: ' + e.message });
+    res.status(502).json({ error: 'Could not reach ' + MM_LABELS[provider] + '. Please try again or pay cash.' });
+  }
+});
+
 // Frontend polls this after the rider completes (or is shown) the card
 // checkout. On confirmed payment, this is also where the driver's payout
 // (fare minus commission) actually gets triggered.
@@ -680,8 +764,20 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
   if (payment.status !== 'pending') {
     return res.json({ status: payment.status });
   }
+  const method = payment.method || 'card';
   try {
-    const check = await payments.flwVerifyByTxRef(payment.id);
+    let check;
+    if (method === 'momo') check = await payments.momoGetStatus(payment.provider_ref);
+    else if (method === 'airtel') check = await payments.airtelGetStatus(payment.provider_ref, (threads.get(payment.thread_id) || {}).country);
+    else if (method === 'mpesa') check = await payments.mpesaGetStatus(payment.provider_ref);
+    else check = await payments.flwVerifyByTxRef(payment.id);
+    if (check.status === 'FAILED' && method !== 'card') {
+      await drivers.updateCardFarePayment(payment.id, { status: 'failed', note: 'Rider did not approve, or not enough balance.' });
+      const t0 = threads.get(payment.thread_id);
+      const dsid0 = t0 && driverSocketsByDriverId.get(payment.driver_id);
+      if (dsid0) io.to(dsid0).emit('trip:paymentFailed', { threadId: payment.thread_id });
+      return res.json({ status: 'failed' });
+    }
     if (check.status !== 'SUCCESSFUL') {
       return res.json({ status: 'pending' }); // keep polling — not yet paid or still processing
     }
@@ -695,6 +791,7 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
         phoneNumber: driver.phone, country: driver.country, reference: `${payment.id}_payout`,
         narration: 'GoFair trip payout'
       });
+      // (mobile money fares are paid out the same way: fare minus commission to the driver's number)
       await drivers.updateCardFarePayment(payment.id, { status: 'completed', transfer_ref: payout.transferId });
     } catch (e) {
       // The rider's card WAS charged successfully — this failure is on the payout side only.
@@ -716,10 +813,10 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
         pickupName: r?.pickupName, dropName: r?.dropName, pickup: r?.pickup, drop: r?.drop, km: r?.km,
         finalPrice: payment.fare_amount, commissionAmount: payment.commission,
         commissionRate: payment.fare_amount ? payment.commission / payment.fare_amount : null,
-        paymentMethod: 'card', status: 'completed', createdAt: r?.createdAt
+        paymentMethod: method, status: 'completed', createdAt: r?.createdAt
       });
       const driverSocketId = driverSocketsByDriverId.get(payment.driver_id);
-      const receipt = tripReceipt({ ...t, finalPrice: payment.fare_amount }, { commission: payment.commission, paymentMethod: 'card', country: r?.country || t.country });
+      const receipt = tripReceipt({ ...t, finalPrice: payment.fare_amount }, { commission: payment.commission, paymentMethod: method, country: r?.country || t.country });
       const { commission: _c, driverKeeps: _k, ...riderReceipt } = receipt;
       if (driverSocketId) io.to(driverSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'driver', paidByCard: true, receipt });
       if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'rider', driverName: t.driverName, paidByCard: true, receipt: riderReceipt });
@@ -1086,6 +1183,7 @@ function requestPublicView(r) {
     vehicleType: r.vehicleType, serviceCategory: r.serviceCategory || 'ride', carTypeNote: r.carTypeNote || null,
     country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
     riderStats: r.riderStats || null, stops: r.stops || [], passengerName: r.passenger ? r.passenger.name : null,
+    womenOnly: !!r.womenOnly, pickupNote: r.pickupNote || null, riderPhotoVerified: !!r.riderPhotoVerified,
     scheduledAt: r.scheduledAt || null
   };
 }
@@ -1157,7 +1255,8 @@ async function broadcastRideToRoomTiered(country, category, vehicleType, request
   const room = io.sockets.adapter.rooms.get(driverRoom(country, category, vehicleType));
   if (!room || !room.size) return;
 
-  const socketIds = Array.from(room);
+  const socketIds = Array.from(room).filter(sid => !requestView.womenOnly || io.sockets.sockets.get(sid)?.data?.womenOnly);
+  if (!socketIds.length) return;
   const driverIdBySocket = {};
   socketIds.forEach(sid => {
     const s = io.sockets.sockets.get(sid);
@@ -1220,6 +1319,7 @@ async function admitDriverIfEligible(socketId, driver) {
   // they've registered.
   const offerings = await drivers.getAllOfferings(driver);
   socket.data.offerings = offerings;
+  socket.data.womenOnly = (await trust.womenOnlyStatus(driver.id).catch(() => ({}))).verified || false;
 
   const eligibleOfferings = offerings.filter(o => drivers.hasSufficientBalance(driver, o.category));
   if (!eligibleOfferings.length) return; // approved, but not funded for anything they're registered to offer yet
@@ -1237,7 +1337,7 @@ async function admitDriverIfEligible(socketId, driver) {
   for (const o of eligibleOfferings) {
     socket.join(driverRoom(driver.country, o.category, o.subType));
     Array.from(requests.values())
-      .filter((r) => r.status === 'open' && r.vehicleType === o.subType && r.country === driver.country && (r.serviceCategory || 'ride') === o.category)
+      .filter((r) => r.status === 'open' && r.vehicleType === o.subType && r.country === driver.country && (r.serviceCategory || 'ride') === o.category && (!r.womenOnly || socket.data.womenOnly))
       .forEach(r => open.push(requestPublicView(r)));
   }
   socket.emit('ride:list', open);
@@ -1460,6 +1560,11 @@ io.on('connection', (socket) => {
     if (category === 'ride' && data.passenger && data.passenger.phone) {
       r.passenger = { name: String(data.passenger.name || 'Passenger').slice(0, 60), phone: String(data.passenger.phone).slice(0, 20) };
     }
+    r.womenOnly = category === 'ride' && !!data.womenOnly;
+    r.pickupNote = data.pickupNote ? String(data.pickupNote).replace(/\s+/g, ' ').trim().slice(0, 120) : null;
+    const photo = await trust.riderPhotoStatus(r.riderPhone).catch(() => ({ verified: false }));
+    r.riderPhotoVerified = !!photo.verified;
+    if (trust.RIDER_SELFIE_REQUIRED && !r.riderPhotoVerified && category !== 'market') return ack && ack({ needSelfie: true });
 
     // Market is fundamentally different from every other category: the
     // item and its price are already fixed by a specific shop's
@@ -1511,10 +1616,16 @@ io.on('connection', (socket) => {
 
     requests.set(id, r);
     await broadcastRideToRoomTiered(country, category, data.vehicleType, requestPublicView(r));
-    ack && ack({ requestId: id });
+    let note = null;
+    if (r.womenOnly) {
+      const room = io.sockets.adapter.rooms.get(driverRoom(country, category, data.vehicleType));
+      const women = room ? [...room].filter(sid => io.sockets.sockets.get(sid)?.data?.womenOnly).length : 0;
+      if (!women) note = 'No verified women drivers are online near you right now. We\'ve alerted the ones who have the app installed — or turn off "women drivers only" to reach everyone.';
+    }
+    ack && ack({ requestId: id, note });
     const cur = config.getCountry(country).currency;
     push.notifyProvidersOfRequest({
-      country, category, subType: data.vehicleType, pickup: r.pickup,
+      country, category, subType: data.vehicleType, pickup: r.pickup, womenOnly: r.womenOnly,
       radiusKm: { ride: 8, delivery: 10, household: 15, gig: 15, waste: 15, cargo: 40 }[category] || 10,
       payload: { kind: 'request', title: `New ${categories.getCategory(category).label.toLowerCase()} request`, body: `${r.pickupName || 'Nearby'}${r.dropName && r.dropName !== r.pickupName ? ' → ' + r.dropName : ''} · ${cur} ${Number(r.proposedFare || 0).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 120 }
     }).catch(() => {});
@@ -1568,6 +1679,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     if (!driverRecord) return ack && ack({ error: 'Driver not found.' });
     const r = requests.get(requestId);
     if (!r || r.status !== 'open') return ack && ack({ error: 'request no longer open' });
+    if (r.womenOnly && !socket.data.womenOnly) return ack && ack({ error: 'This customer asked for a woman provider.' });
 
     const requestCategory = r.serviceCategory || 'ride';
     const offerings = socket.data.offerings || [{ category: socket.data.serviceCategory, subType: socket.data.vehicleType }];
@@ -1649,7 +1761,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       bookedBy: t.passenger && r ? { name: r.riderName, phone: r.riderPhone } : null,
       pickup: r ? r.pickup : null,
       drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
-      km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : []
+      km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : [],
+      pickupNote: r ? r.pickupNote || null : null, riderPhotoVerified: !!(r && r.riderPhotoVerified && !t.passenger)
     });
     if (r) {
       if (t.passenger) {
@@ -1685,6 +1798,12 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     if (!t || t.status !== 'accepted' || t.driverSocketId !== socket.id) return;
     if (t.startCode && !t.started) {
       return socket.emit('trip:error', { threadId, error: 'Enter the rider\'s trip code to start the trip first.' });
+    }
+    const { rows: inApp } = await pool.query(
+      `SELECT 1 FROM card_fare_payments WHERE thread_id = $1 AND (status IN ('paid','completed') OR (status = 'pending' AND method <> 'card' AND ts > $2)) LIMIT 1`,
+      [threadId, Date.now() - 3 * 60000]).catch(() => ({ rows: [] }));
+    if (inApp.length) {
+      return socket.emit('trip:error', { threadId, error: 'The customer is paying in the app. The trip will complete by itself once the payment goes through.' });
     }
     t.status = 'completed';
 
@@ -1796,6 +1915,22 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     await raiseStoppedRideReport(t, 'Rider pressed "I need help" during the ride safety check.');
     const smsResult = await smsTrustedContacts(t, `GoFair safety alert: ${t.riderName || 'Your contact'} pressed "I need help" during a GoFair ride. Driver ${t.driverName || ''} ${t.vehiclePlate || ''}. Live trip: ${trackLink(t)}. Please try to call them.`);
     socket.emit('trip:safetyHelpSent', { threadId, contactsTexted: smsResult.sent || 0 });
+  });
+
+  // Possible crash detected by a phone's motion sensors (rider or driver),
+  // sent after the person said they need help or didn't answer in 30 s.
+  socket.on('trip:crash', async ({ threadId, auto }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId);
+    if (!t || (t.riderSocketId !== socket.id && t.driverSocketId !== socket.id)) return reply({ error: 'Trip not found' });
+    if (t.crashAlertAt && Date.now() - t.crashAlertAt < 10 * 60000) return reply({ ok: true, repeat: true });
+    t.crashAlertAt = Date.now();
+    const who = t.riderSocketId === socket.id ? 'rider' : 'driver';
+    await raiseStoppedRideReport(t, `POSSIBLE CRASH detected on the ${who}'s phone — ${auto ? 'no answer to "Were you in a crash?" within 30 seconds' : 'they pressed "I need help"'}. Call both now.`);
+    const sms = await smsTrustedContacts(t, `GoFair safety alert: a possible crash was detected on ${t.riderName || 'your contact'}'s GoFair trip (driver ${t.driverName || ''} ${t.vehiclePlate || ''}). Live trip: ${trackLink(t)}. Please call them now.`);
+    const other = who === 'rider' ? t.driverSocketId : t.riderSocketId;
+    if (other) io.to(other).emit('trip:crashReported', { threadId, by: who });
+    reply({ ok: true, contactsTexted: sms.sent || 0 });
   });
 
   // Rider shares the trip with trusted contacts when it starts. With SMS
@@ -2008,6 +2143,7 @@ initSchema()
   .then(() => auth.initAuth())
   .then(() => push.initPush().catch(e => console.warn('Push notifications unavailable:', e.message)))
   .then(() => selfiecheck.initSelfieChecks())
+  .then(() => trust.initTrust())
   .then(() => {
     server.listen(PORT, () => console.log(`GoFair server listening on port ${PORT}`));
   })

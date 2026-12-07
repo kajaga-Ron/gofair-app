@@ -108,6 +108,8 @@ async function initSchema() {
       ts              BIGINT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_card_fare_driver ON card_fare_payments(driver_id);
+    ALTER TABLE card_fare_payments ADD COLUMN IF NOT EXISTS method TEXT NOT NULL DEFAULT 'card';
+    ALTER TABLE card_fare_payments ADD COLUMN IF NOT EXISTS provider_ref TEXT;
 
     -- A driver's identity (ID, vehicle, referee) is verified once, but
     -- they can offer MULTIPLE service categories on that one identity —
