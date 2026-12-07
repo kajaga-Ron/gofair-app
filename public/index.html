@@ -140,6 +140,22 @@
   .trip-code-box .txt{font-size:12.5px;line-height:1.35;opacity:.9;}
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
+  .map-lite{background:#E8E4DA !important;}
+  .rider-stats{display:inline-block;font-size:12px;font-weight:700;background:#F1F5F3;color:var(--teal);border-radius:999px;padding:2px 8px;margin-top:4px;}
+  .rider-stats.new{background:#FFF6E5;color:var(--amber-deep);}
+  .recording-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:9000;width:calc(100% - 24px);max-width:460px;background:var(--asphalt);color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25);}
+  .recording-bar .chip-btn{background:#fff;color:var(--asphalt);}
+  .rec-dot{width:10px;height:10px;border-radius:50%;background:#E5484D;animation:recpulse 1s infinite;flex:none;}
+  @keyframes recpulse{50%{opacity:.3}}
+  .rec-notice{font-size:12.5px;font-weight:700;color:var(--rust);margin:6px 0;}
+  .share-contact-row{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:13.5px;}
+  .share-contact-row span{flex:1;}
+  .ref-card{background:#fff;border:1.5px dashed var(--amber);border-radius:12px;padding:14px;margin:14px 0;}
+  .ref-code{font-size:24px;font-weight:800;letter-spacing:.15em;text-align:center;background:#FFF6E5;border-radius:10px;padding:8px;}
+  .star-row{display:flex;gap:6px;}
+  .star-row .star{font-size:28px;background:none;border:none;color:#C9C2B3;cursor:pointer;padding:0 2px;}
+  .star-row .star:hover{color:var(--amber);}
+  .saved-row{display:flex;gap:8px;margin:8px 0 0;flex-wrap:wrap;}
   .road-guide-card{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:14px;margin:14px 0;}
   .rg-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;}
   .rg-alert{margin-top:10px;background:#FFF6E5;border:1.5px solid var(--amber);border-radius:10px;padding:10px 12px;font-weight:700;font-size:14px;line-height:1.35;}
@@ -188,6 +204,8 @@
       <p class="sub">Choose what you're looking for today.</p>
       <div class="category-grid" id="categoryGrid"></div>
       <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:14px;">📜 My trips</button>
+      <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;">👥 Trusted contacts</button>
+      <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> 📶 Data saver (for weak or expensive internet)</label>
     </div>
 
     <div id="stepMyTrips" class="hidden">
@@ -222,6 +240,12 @@
           <input id="dropInput" placeholder="Where are you going?" autocomplete="off">
           <div class="suggest-list hidden" id="suggestDrop"></div>
         </div>
+      </div>
+      <div class="saved-row hidden" id="savedPlacesRow"></div>
+      <div class="saved-row hidden" id="savePlaceRow">
+        <span class="sub" style="margin:0;align-self:center;">Save destination as:</span>
+        <button class="chip-btn" data-saveplace="home">🏠 Home</button>
+        <button class="chip-btn" data-saveplace="work">💼 Work</button>
       </div>
       <div id="weightFieldWrap" class="field-stack hidden" style="margin-top:8px;">
         <div class="field"><input id="weightInput" type="number" inputmode="numeric" placeholder="How many kg of recyclables?" min="0"></div>
@@ -271,8 +295,12 @@
         <button class="btn btn-outline contact-btn" id="btnShareTripRider">📍 Share trip</button>
         <button class="btn btn-outline contact-btn" id="btnSafetyRider" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
       </div>
+      <div class="rec-notice hidden" id="riderRecNotice"></div>
+      <div class="hidden" id="shareContactsBox" style="margin:8px 0;"></div>
       <div id="riderSafetyPanel" class="chat-panel hidden">
         <a class="btn btn-primary" id="btnCallSupportRider" href="#" style="background:var(--rust);margin-top:0;">📞 Call GoFair Support</a>
+        <button class="btn btn-outline" id="btnRecordRider">🎙️ Record trip audio</button>
+        <button class="btn btn-outline" id="btnShareContactsNow">👥 Send trip to my trusted contacts</button>
         <p class="sub" style="margin:10px 0 6px;">Or describe the issue — this goes straight to an admin:</p>
         <div class="field-stack" style="margin-bottom:8px;">
           <div class="field"><input type="text" id="riderReportInput" placeholder="What's happening?"></div>
@@ -350,6 +378,7 @@
           <div class="field"><input id="regFullName" placeholder="Full name"></div>
           <div class="field"><input id="regPhone" placeholder="Phone number" type="tel"></div>
           <div class="field"><input id="regPassword" placeholder="Choose a password" type="password"></div>
+          <div class="field"><input id="regReferral" placeholder="Referral code from another driver (optional)" autocomplete="off" style="text-transform:uppercase;"></div>
         </div>
 
         <p class="sub" style="margin-bottom:6px;" id="regSubTypeLabel">What do you offer?</p>
@@ -490,6 +519,8 @@
 
       <div id="activeTripCard" class="hidden"></div>
 
+      <div id="rateRiderCard" class="road-guide-card hidden"></div>
+      <div id="referralCard" class="ref-card hidden"></div>
       <div id="roadGuideCard" class="road-guide-card">
         <div class="rg-head"><b>Road guide</b> <span class="sub" id="rgStatus" style="margin:0;">Off</span></div>
         <p class="sub" style="margin:4px 0 8px;">Speaks out schools, speed humps, speed cameras, hospitals, towns and traffic police reported by other drivers — using your phone's GPS. Keep GoFair open on screen while driving.</p>
@@ -505,6 +536,7 @@
           </div>
           <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:8px;"><input type="checkbox" id="rgSpeedWarn" checked> Warn me when I'm driving too fast</label>
         </div>
+        <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> 📶 Data saver (hides map pictures, fewer updates)</label>
       </div>
 
       <div id="shopManageSection" class="hidden">
@@ -702,7 +734,8 @@ function suggestFare(km, vehicleType){
 /* ---------------- Map ---------------- */
 function initMap(){
   map = L.map('map', {zoomControl:false}).setView(DEFAULT_CENTER, 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap contributors' }).addTo(map);
+  window.baseTiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap contributors' });
+  if (!(typeof dataSaver !== 'undefined' && dataSaver)) window.baseTiles.addTo(map);
   map.on('click', (e)=>{
     if (role !== 'rider') return;
     const isTwoLocation = ['ride','delivery','cargo'].includes(selectedCategory);
@@ -1113,6 +1146,8 @@ socket.on('ride:matched', (info)=>{
     document.getElementById('tripCarInfo').innerHTML = `${vehicleBits ? vehicleBits + ' · ' : ''}${info.vehiclePlate ? `<b>${info.vehiclePlate}</b> · ` : ''}${gettingPaid ? "You'll receive" : label.charAt(0).toUpperCase()+label.slice(1)+' agreed at'} ${currentCurrency} ${fmtUGX(info.price)}`;
     document.getElementById('tripStatusText').innerHTML = `<b>${info.counterpartName} is on the way</b> to your location.`;
     document.getElementById('seatbeltBanner').classList.add('hidden');
+    document.getElementById('shareContactsBox').classList.add('hidden');
+    document.getElementById('riderRecNotice').classList.add('hidden');
     const codeBox = document.getElementById('tripCodeBox');
     if (info.startCode){
       document.getElementById('tripCodeValue').textContent = info.startCode;
@@ -1174,7 +1209,9 @@ function renderActiveTrip(info){
         <button class="btn btn-primary" id="driverChatSend" style="margin-top:0;flex:none;padding:9px 14px;">Send</button>
       </div>
     </div>
-    <button class="btn btn-outline" style="margin-top:10px;" id="btnMarkArrived">Mark arrived at pickup</button>
+    <div class="rec-notice hidden" id="driverRecNotice"></div>
+    <button class="btn btn-outline" style="margin-top:10px;" id="btnRecordDriver">🎙️ Record trip audio (for your safety)</button>
+    <button class="btn btn-outline" style="margin-top:8px;" id="btnMarkArrived">Mark arrived at pickup</button>
     <div id="startCodeBlock" class="hidden">
       <p class="sub" style="margin:10px 0 0;">Ask the rider for the 4-digit trip code on their phone, then start the trip.</p>
       <div class="code-entry">
@@ -1194,6 +1231,7 @@ function renderActiveTrip(info){
       card.querySelector('#btnMarkTripComplete').disabled = false;
     }
   };
+  card.querySelector('#btnRecordDriver').onclick = ()=> startRecording(info.threadId, 'driver');
   card.querySelector('#btnStartTrip').onclick = ()=>{
     const code = card.querySelector('#startCodeInput').value.trim();
     if (!/^\d{4}$/.test(code)){ toast('Enter the 4-digit code'); return; }
@@ -1269,7 +1307,7 @@ function startSharingMyLocation(threadId){
   if (!navigator.geolocation || myLocationWatchId !== null) return;
   myLocationWatchId = navigator.geolocation.watchPosition((pos)=>{
     const now = Date.now();
-    if (now - lastLocationSentAt < LOCATION_SEND_INTERVAL_MS) return;
+    if (now - lastLocationSentAt < (dataSaver ? 10000 : LOCATION_SEND_INTERVAL_MS)) return;
     lastLocationSentAt = now;
     socket.emit('location:update', { threadId, lat: pos.coords.latitude, lng: pos.coords.longitude });
   }, ()=>{ /* permission denied or unavailable — trip still works without live tracking */ }, { enableHighAccuracy: true, maximumAge: 5000 });
@@ -1321,6 +1359,7 @@ socket.on('trip:started', ({threadId, vehicleType})=>{
     try{ if (!RG.on && localStorage.getItem('gofair_road_guide') === '1') rgStart(); }catch(e){}
   }
   if (role === 'rider' && matchedInfo && matchedInfo.threadId === threadId){
+    shareTripWithContacts(threadId);
     const msg = seatBeltMessage(vehicleType, false);
     speak(msg, { interrupt:true });
     const banner = document.getElementById('seatbeltBanner');
@@ -1334,27 +1373,29 @@ socket.on('trip:started', ({threadId, vehicleType})=>{
 socket.on('trip:error', ({error})=> toast(error));
 
 // "Your ride has stopped for a while — is everything okay?"
-socket.on('trip:safetyCheck', ({threadId, minutes, emergencyNumber, supportPhone})=>{
+socket.on('trip:safetyCheck', ({threadId, minutes, emergencyNumber, supportPhone, reason})=>{
   if (document.getElementById('safetyCheckModal')) return;
   try{ navigator.vibrate && navigator.vibrate([300,150,300]); }catch(e){}
   const m = document.createElement('div');
   m.className = 'safety-modal'; m.id = 'safetyCheckModal';
   m.innerHTML = `<div class="sheet">
     <h3>Is everything okay?</h3>
-    <p>We noticed your ride hasn't moved for about ${minutes} minutes. If you need help, call now. If everything is fine, tap "I'm okay".</p>
+    <p>${reason === 'route' ? 'Your ride seems to be going a different way from your destination.' : `We noticed your ride hasn't moved for about ${minutes} minutes.`} If you need help, call now. If everything is fine, tap "I'm okay".</p>
     ${emergencyNumber ? `<a class="btn btn-primary" style="background:var(--rust);" href="tel:${emergencyNumber}">🚨 Call emergency (${emergencyNumber})</a>` : ''}
     ${supportPhone ? `<a class="btn btn-outline" href="tel:${supportPhone}">📞 Call GoFair support</a>` : ''}
     <button class="btn btn-outline" data-s="help" style="border-color:var(--rust);color:var(--rust);">I need help — alert GoFair</button>
+    ${recSupported() && !(REC.recorder && REC.recorder.state === 'recording') ? `<button class="btn btn-outline" data-s="rec">🎙️ Start recording audio</button>` : ''}
     <button class="btn btn-primary" data-s="ok">I'm okay</button>
   </div>`;
   m.onclick = (e)=>{
     const s = e.target.dataset.s;
     if (s === 'ok'){ socket.emit('trip:safetyResponse', { threadId, needHelp:false }); m.remove(); }
     if (s === 'help'){ socket.emit('trip:safetyResponse', { threadId, needHelp:true }); m.remove(); }
+    if (s === 'rec'){ startRecording(threadId, 'rider'); e.target.remove(); }
   };
   document.body.appendChild(m);
 });
-socket.on('trip:safetyHelpSent', ()=> toast('GoFair has been alerted with your trip details. Stay on the line if you can call.'));
+socket.on('trip:safetyHelpSent', ({ contactsTexted } = {})=> toast(`GoFair has been alerted with your trip details${contactsTexted ? ` and ${contactsTexted} trusted contact${contactsTexted>1?'s were':' was'} texted` : ''}.`));
 
 // Shows pickup → destination on the map (used by drivers before accepting).
 let routePreviewLayer = null;
@@ -1486,7 +1527,7 @@ function rgShowAlert(icon, text){
 
 async function rgFetchPoints(pos){
   const tile = `${Math.round(pos.lat/0.02)}:${Math.round(pos.lng/0.02)}`;
-  const stale = Date.now() - RG.lastFetch > 120000; // refresh live reports every 2 minutes
+  const stale = Date.now() - RG.lastFetch > (dataSaver ? 300000 : 120000); // refresh live reports every 2 minutes (5 with data saver)
   if (tile === RG.tile && !stale) return;
   RG.tile = tile; RG.lastFetch = Date.now();
   try{
@@ -1628,6 +1669,250 @@ async function rgReport(type){
   }catch(e){ toast('Could not send — check your internet'); }
 }
 document.querySelectorAll('[data-rgreport]').forEach(b=> b.onclick = ()=> rgReport(b.dataset.rgreport));
+
+// =================== Competitive extras ===================
+
+// ---------- Data saver ----------
+// Hides the map's street images (the biggest data cost), sends GPS less
+// often and checks road points less often. Turns on by itself when the
+// phone's own "save data" setting is on.
+let dataSaver = false;
+try{ dataSaver = localStorage.getItem('gofair_data_saver') === '1' || (localStorage.getItem('gofair_data_saver') === null && !!navigator.connection?.saveData); }catch(e){}
+function applyDataSaver(){
+  document.querySelectorAll('.data-saver-toggle').forEach(cb=> cb.checked = dataSaver);
+  if (typeof map !== 'undefined' && map && window.baseTiles){
+    if (dataSaver && map.hasLayer(window.baseTiles)) map.removeLayer(window.baseTiles);
+    if (!dataSaver && !map.hasLayer(window.baseTiles)) window.baseTiles.addTo(map);
+  }
+  document.getElementById('map')?.classList.toggle('map-lite', dataSaver);
+}
+document.querySelectorAll('.data-saver-toggle').forEach(cb=> cb.addEventListener('change', ()=>{
+  dataSaver = cb.checked;
+  try{ localStorage.setItem('gofair_data_saver', dataSaver ? '1' : '0'); }catch(e){}
+  applyDataSaver();
+  toast(dataSaver ? 'Data saver on — map pictures hidden, fewer updates' : 'Data saver off');
+}));
+setTimeout(applyDataSaver, 500);
+
+// ---------- Saved places (Home / Work) ----------
+function savedPlaces(){ try{ return JSON.parse(localStorage.getItem('gofair_places') || '{}'); }catch(e){ return {}; } }
+function renderSavedPlaces(){
+  const places = savedPlaces();
+  const row = document.getElementById('savedPlacesRow');
+  if (!row) return;
+  const chips = [];
+  if (places.home) chips.push(`<button class="chip-btn" data-place="home">🏠 Home</button>`);
+  if (places.work) chips.push(`<button class="chip-btn" data-place="work">💼 Work</button>`);
+  row.innerHTML = chips.join('');
+  row.classList.toggle('hidden', !chips.length);
+  row.querySelectorAll('[data-place]').forEach(b=> b.onclick = ()=>{
+    const p = places[b.dataset.place];
+    if (!pickup){ toast('Set your pickup first, then tap where you are going'); return; }
+    setDrop(p.latlng, p.name);
+  });
+  const save = document.getElementById('savePlaceRow');
+  if (save) save.classList.toggle('hidden', !drop);
+}
+document.querySelectorAll('[data-saveplace]').forEach(b=> b.onclick = ()=>{
+  if (!drop){ toast('Choose a destination first'); return; }
+  const places = savedPlaces();
+  places[b.dataset.saveplace] = { latlng: drop.latlng, name: drop.name };
+  try{ localStorage.setItem('gofair_places', JSON.stringify(places)); }catch(e){}
+  toast(`Saved as ${b.dataset.saveplace === 'home' ? 'Home' : 'Work'}`);
+  renderSavedPlaces();
+});
+renderSavedPlaces();
+setInterval(()=>{ const s = document.getElementById('savePlaceRow'); if (s) s.classList.toggle('hidden', !drop); }, 1500);
+
+// ---------- Trusted contacts ----------
+function trustedContacts(){ try{ return JSON.parse(localStorage.getItem('gofair_trusted') || '[]'); }catch(e){ return []; } }
+function autoShareOn(){ try{ return localStorage.getItem('gofair_trusted_auto') !== '0'; }catch(e){ return true; } }
+function openTrustedContacts(){
+  const list = trustedContacts();
+  const m = document.createElement('div');
+  m.className = 'safety-modal';
+  const row = (c,i)=>`<div class="field-stack" style="margin-bottom:8px;">
+      <div class="field"><input data-tc-name="${i}" placeholder="Name (e.g. Mum)" value="${escapeHtml(c?.name||'')}"></div>
+      <div class="field"><input data-tc-phone="${i}" type="tel" placeholder="Phone number" value="${escapeHtml(c?.phone||'')}"></div>
+    </div>`;
+  m.innerHTML = `<div class="sheet">
+    <h3>👥 Trusted contacts</h3>
+    <p>Up to 3 people. When your ride starts, GoFair can send them your live trip link, and alert them if something seems wrong.</p>
+    ${[0,1,2].map(i=>row(list[i], i)).join('')}
+    <label class="sub" style="display:flex;gap:8px;align-items:center;margin:6px 0;"><input type="checkbox" id="tcAuto" ${autoShareOn() ? 'checked' : ''}> Share every ride with them automatically</label>
+    <button class="btn btn-primary" data-tc="save">Save</button>
+    <button class="btn btn-outline" data-tc="close">Cancel</button>
+  </div>`;
+  m.onclick = (e)=>{
+    const a = e.target.dataset.tc;
+    if (a === 'close' || e.target === m) m.remove();
+    if (a === 'save'){
+      const out = [0,1,2].map(i=>({ name: m.querySelector(`[data-tc-name="${i}"]`).value.trim(), phone: m.querySelector(`[data-tc-phone="${i}"]`).value.trim() }))
+        .filter(c=> c.phone.replace(/\D/g,'').length >= 9);
+      try{
+        localStorage.setItem('gofair_trusted', JSON.stringify(out));
+        localStorage.setItem('gofair_trusted_auto', m.querySelector('#tcAuto').checked ? '1' : '0');
+      }catch(e){}
+      toast(out.length ? `Saved ${out.length} trusted contact${out.length>1?'s':''}` : 'No contacts saved');
+      m.remove();
+    }
+  };
+  document.body.appendChild(m);
+}
+document.querySelectorAll('.btn-trusted-contacts').forEach(b=> b.onclick = openTrustedContacts);
+
+function phoneForLink(p){ return String(p).replace(/[^\d+]/g,'').replace(/^\+/,''); }
+async function shareTripWithContacts(threadId, { manual = false } = {}){
+  const contacts = trustedContacts();
+  if (!contacts.length){ if (manual) openTrustedContacts(); return; }
+  if (!manual && !autoShareOn()) return;
+  socket.emit('trip:notifyContacts', { threadId, contacts }, (res)=>{
+    if (!res || res.error) return;
+    if (res.sent > 0){ toast(`Trip shared with ${res.sent} trusted contact${res.sent>1?'s':''} by SMS`); return; }
+    // No SMS service set up: one tap per contact via WhatsApp or SMS from this phone.
+    const box = document.getElementById('shareContactsBox');
+    const text = encodeURIComponent(res.message || '');
+    box.innerHTML = `<div class="sub" style="margin:0 0 6px;font-weight:700;">Share this trip with your trusted contacts:</div>` +
+      contacts.map(c=>`<div class="share-contact-row"><span>${escapeHtml(c.name || c.phone)}</span>
+        <a class="chip-btn" target="_blank" rel="noopener" href="https://wa.me/${phoneForLink(c.phone)}?text=${text}">WhatsApp</a>
+        <a class="chip-btn" href="sms:${encodeURIComponent(c.phone)}?body=${text}">SMS</a></div>`).join('');
+    box.classList.remove('hidden');
+  });
+}
+
+// ---------- Trip audio recording ----------
+const REC = { recorder:null, chunks:[], startedAt:0, timer:null, blob:null, mime:'', threadId:null, role:null, seconds:0 };
+function recSupported(){ return !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder); }
+function recBar(){ return document.getElementById('recordingBar'); }
+function fmtClock(s){ return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`; }
+function renderRecBar(){
+  const bar = recBar();
+  if (REC.recorder && REC.recorder.state === 'recording'){
+    bar.innerHTML = `<span class="rec-dot"></span> Recording audio <b id="recClock">${fmtClock(REC.seconds)}</b>
+      <button class="chip-btn" data-rec="stop">Stop</button>`;
+    bar.classList.remove('hidden');
+  } else if (REC.blob){
+    bar.innerHTML = `<div style="flex:1;">🎙️ Recording saved on this phone (${fmtClock(REC.seconds)}). Only the GoFair safety team can listen, and only if you send it.</div>
+      <button class="chip-btn" data-rec="send">Send to GoFair</button><button class="chip-btn" data-rec="discard">Delete</button>`;
+    bar.classList.remove('hidden');
+  } else bar.classList.add('hidden');
+}
+async function startRecording(threadId, role){
+  if (!recSupported()){ toast('This phone can\'t record audio in the browser'); return; }
+  if (REC.recorder && REC.recorder.state === 'recording') return;
+  if (REC.blob && !confirm('Delete the earlier recording and start a new one?')) return;
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true } });
+    const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg'].find(t=> MediaRecorder.isTypeSupported?.(t)) || '';
+    REC.recorder = new MediaRecorder(stream, mime ? { mimeType: mime, audioBitsPerSecond: 24000 } : undefined);
+    REC.mime = REC.recorder.mimeType || mime || 'audio/webm';
+    REC.chunks = []; REC.blob = null; REC.seconds = 0; REC.threadId = threadId; REC.role = role; REC.startedAt = Date.now();
+    REC.recorder.ondataavailable = e=>{ if (e.data && e.data.size) REC.chunks.push(e.data); };
+    REC.recorder.onstop = ()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      REC.blob = new Blob(REC.chunks, { type: REC.mime });
+      clearInterval(REC.timer);
+      socket.emit('trip:recording', { threadId: REC.threadId, on:false });
+      renderRecBar();
+    };
+    REC.recorder.start(5000);
+    REC.timer = setInterval(()=>{
+      REC.seconds = Math.round((Date.now() - REC.startedAt)/1000);
+      const c = document.getElementById('recClock'); if (c) c.textContent = fmtClock(REC.seconds);
+      if (REC.seconds >= 3*3600) stopRecording(); // hard limit
+    }, 1000);
+    socket.emit('trip:recording', { threadId, on:true });
+    renderRecBar();
+    toast('Recording audio — the other person has been told');
+  }catch(e){ toast('Microphone permission is needed to record'); }
+}
+function stopRecording(){ if (REC.recorder && REC.recorder.state === 'recording') REC.recorder.stop(); }
+async function sendRecording(){
+  if (!REC.blob) return;
+  const note = prompt('Anything to tell the safety team? (optional)') || '';
+  const params = new URLSearchParams({ threadId: REC.threadId || '', role: REC.role, seconds: String(REC.seconds), note });
+  if (REC.role === 'rider') params.set('phone', myPhone || '');
+  toast('Sending recording…');
+  try{
+    const res = await fetch(`/api/recordings?${params}`, {
+      method:'POST',
+      headers: { 'Content-Type': REC.mime.split(';')[0] || 'audio/webm', ...(REC.role === 'driver' ? { Authorization:`Bearer ${driverToken}` } : {}) },
+      body: REC.blob
+    });
+    const data = await res.json().catch(()=>({}));
+    if (!res.ok){ toast(data.error || 'Could not send the recording'); return; }
+    REC.blob = null; renderRecBar();
+    toast('Sent to the GoFair safety team — we will follow up');
+  }catch(e){ toast('Could not send — check your internet and try again'); }
+}
+document.addEventListener('click', (e)=>{
+  const a = e.target?.dataset?.rec;
+  if (a === 'stop') stopRecording();
+  if (a === 'send') sendRecording();
+  if (a === 'discard' && confirm('Delete this recording?')){ REC.blob = null; renderRecBar(); }
+});
+socket.on('trip:recording', ({ by, on })=>{
+  const who = by === 'driver' ? 'The driver' : 'The passenger';
+  toast(on ? `${who} is recording audio of this trip for safety` : `${who} stopped recording`);
+  const badge = document.getElementById(role === 'driver' ? 'driverRecNotice' : 'riderRecNotice');
+  if (badge){ badge.textContent = on ? `🎙️ ${who} is recording audio for safety` : ''; badge.classList.toggle('hidden', !on); }
+});
+window.addEventListener('beforeunload', (e)=>{
+  if (REC.recorder?.state === 'recording' || REC.blob){ e.preventDefault(); e.returnValue = ''; }
+});
+
+// ---------- Passenger rating (driver rates rider) ----------
+function riderStatsLine(s){
+  if (!s) return '';
+  if (s.isNew) return `<span class="rider-stats new">🆕 New passenger</span>`;
+  const stars = s.rating ? `⭐ ${s.rating.toFixed(1)}` : 'Not rated yet';
+  const canc = s.cancelled >= 3 ? ` · ⚠️ ${s.cancelled} cancellations` : '';
+  return `<span class="rider-stats">${stars} · ${s.trips} trip${s.trips === 1 ? '' : 's'}${canc}</span>`;
+}
+function askDriverToRateRider(threadId){
+  const card = document.getElementById('rateRiderCard');
+  card.innerHTML = `<div style="font-weight:700;margin-bottom:6px;">How was your passenger?</div>
+    <div class="star-row">${[1,2,3,4,5].map(n=>`<button class="star" data-rr="${n}">★</button>`).join('')}</div>
+    <button class="link-btn" data-rr="skip">Skip</button>`;
+  card.classList.remove('hidden');
+  card.onclick = (e)=>{
+    const v = e.target.dataset.rr;
+    if (!v) return;
+    if (v === 'skip'){ card.classList.add('hidden'); return; }
+    socket.emit('trip:rateRider', { threadId, stars: Number(v) }, (res)=>{
+      toast(res && res.ok ? 'Thanks — this helps other drivers' : 'Could not save the rating');
+      card.classList.add('hidden');
+    });
+  };
+}
+
+// ---------- Driver referrals ----------
+async function loadReferral(){
+  if (!driverToken) return;
+  try{
+    const r = await (await fetch('/api/driver/referral', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    if (!r.code) return;
+    const card = document.getElementById('referralCard');
+    card.innerHTML = `<div style="font-weight:800;margin-bottom:4px;">🎁 Invite drivers, earn ${r.currency} ${fmtUGX(r.bonus)}</div>
+      <p class="sub" style="margin:0 0 8px;">Share your code. When a driver you invite completes ${r.tripsNeeded} trips, ${r.currency} ${fmtUGX(r.bonus)} goes into your wallet.</p>
+      <div class="ref-code">${escapeHtml(r.code)}</div>
+      <p class="sub" style="margin:6px 0;">Invited: ${r.invited} · Bonuses earned: ${r.bonusesEarned}</p>
+      <button class="btn btn-outline" id="btnShareReferral" style="margin-top:4px;">Share my code</button>`;
+    card.classList.remove('hidden');
+    card.querySelector('#btnShareReferral').onclick = async ()=>{
+      const text = `Drive or deliver with GoFair — passengers name their price and you keep more. Register at ${location.origin} and enter my code ${r.code}.`;
+      if (navigator.share){ try{ await navigator.share({ title:'Join GoFair', text }); return; }catch(e){} }
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    };
+  }catch(e){}
+}
+socket.on('referral:bonus', ({ bonus, currency })=>{
+  const t = `Referral bonus! ${currency} ${fmtUGX(bonus)} added to your wallet.`;
+  toast(t); speak(t); loadReferral();
+});
+
+document.getElementById('btnRecordRider').onclick = ()=>{ if (matchedInfo) startRecording(matchedInfo.threadId, 'rider'); };
+document.getElementById('btnShareContactsNow').onclick = ()=>{ if (matchedInfo) shareTripWithContacts(matchedInfo.threadId, { manual:true }); };
 
 let supportConfig = null;
 async function loadSupportConfig(){
@@ -1786,6 +2071,8 @@ socket.on('trip:completed', (info)=>{
     currentDriverTrip = null;
     if (riderLocationMarker){ map.removeLayer(riderLocationMarker); riderLocationMarker = null; }
     document.getElementById('activeTripCard').classList.add('hidden');
+    stopRecording();
+    if (info.hasRider && (info.serviceCategory || 'ride') === 'ride') askDriverToRateRider(info.threadId);
     if (info.paidByCard){
       toast(`Trip complete — paid out to your mobile money, minus ${Math.round(currentCommissionRate*100)}% commission`);
     } else {
@@ -2050,6 +2337,7 @@ function renderDriverRequests(){
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
       <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}</div>
+      ${riderStatsLine(r.riderStats)}
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
@@ -2265,6 +2553,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') loadReferral();
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;
@@ -2600,7 +2889,8 @@ document.getElementById('btnSubmitRegistration').onclick = async ()=>{
       body: JSON.stringify({
         fullName, phone, password, country: document.getElementById('regCountry').value || myCountry,
         serviceCategory, documentType, documentNumber, vehicleType, vehiclePlate, vehicleModel, vehicleColor,
-        trustRefereeName, trustRefereePhone, trustRefereeType, fixedRate, additionalOfferings: collectAdditionalOfferings(), documentPhoto, selfie
+        trustRefereeName, trustRefereePhone, trustRefereeType, fixedRate, additionalOfferings: collectAdditionalOfferings(), documentPhoto, selfie,
+        referralCode: (document.getElementById('regReferral')?.value || '').trim()
       })
     });
     const data = await res.json();
@@ -2636,5 +2926,6 @@ loadRiderCategories();
 wireSearch('pickupInput','suggestPickup', setPickup);
 wireSearch('dropInput','suggestDrop', setDrop);
 </script>
+<div id="recordingBar" class="recording-bar hidden"></div>
 </body>
 </html>

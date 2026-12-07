@@ -30,6 +30,8 @@ const trips = require('./trips');
 const shops = require('./shops');
 const settings = require('./settings');
 const roadguide = require('./roadguide');
+const extras = require('./extras');
+const sms = require('./sms');
 
 const app = express();
 const server = http.createServer(app);
@@ -114,6 +116,7 @@ app.post('/api/driver/register', async (req, res) => {
   try {
     const result = await drivers.registerOrResubmit({ phone, password, fullName, country, serviceCategory: categoryCode, documentType, documentNumber, vehicleType, vehiclePlate, vehicleModel, vehicleColor, trustRefereeName, trustRefereePhone, trustRefereeType, fixedRate, additionalOfferings, documentPhoto, selfie });
     if (result.error) return res.status(400).json({ error: result.error });
+    if (req.body?.referralCode) await extras.attachReferral(result.driver.id, req.body.referralCode).catch(e => console.warn('referral attach failed', e.message));
     const token = drivers.signDriverToken(result.driver);
     res.json({ token, driver: drivers.publicDriverView(result.driver) });
   } catch (e) {
@@ -205,6 +208,57 @@ async function requireDriver(req, res, next) {
 
 roadguide.register(app, { requireDriver });
 
+// ---------------- Driver referral programme ----------------
+app.get('/api/driver/referral', requireDriver, async (req, res) => {
+  res.json(await extras.referralSummary(req.driver.id));
+});
+
+// ---------------- Trip audio recordings ----------------
+// The phone records locally; nothing is uploaded unless the person taps
+// "Send to GoFair safety team". The upload becomes a safety report an
+// admin can listen to. Recordings are deleted after 30 days.
+app.post('/api/recordings', express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: extras.MAX_RECORDING_BYTES }), async (req, res) => {
+  const { threadId, role, phone, seconds } = req.query;
+  const note = String(req.query.note || '').slice(0, 1000);
+  if (!Buffer.isBuffer(req.body) || req.body.length < 200) return res.status(400).json({ error: 'The recording is empty.' });
+  let driverId = null, ok = false;
+  if (role === 'driver') {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    const driver = await drivers.verifyDriverToken(token);
+    if (driver) { driverId = driver.id; ok = true; }
+  } else if (role === 'rider' && threadId && phone) {
+    const t = threads.get(threadId);
+    if (t && t.riderPhone === phone) ok = true;
+    else {
+      const past = await trips.getTripByThreadId(threadId).catch(() => null);
+      if (past && past.rider_phone === phone) ok = true;
+    }
+  }
+  if (!ok) return res.status(403).json({ error: 'Could not confirm this trip belongs to you.' });
+  const mime = String(req.headers['content-type'] || 'audio/webm').split(';')[0];
+  const recId = await extras.saveRecording({ threadId, role, phone: phone || null, driverId, mime, data: req.body, seconds: Number(seconds) || null });
+  const t = threads.get(threadId);
+  const who = role === 'driver' ? `Driver ${t?.driverName || ''}` : `Rider ${t?.riderName || ''} ${phone || ''}`;
+  const report = await drivers.createSupportReport({
+    reporterRole: role, reporterPhone: phone || t?.driverPhone || null, threadId: threadId || null,
+    message: `AUDIO RECORDING sent by ${who} for trip ${threadId || '?'} (${Math.round((Number(seconds) || 0) / 60)} min). [recording:${recId}]${note ? ' Note: ' + note : ''}`
+  });
+  await extras.linkRecordingToReport(recId, report.id);
+  res.json({ ok: true, recordingId: recId, reportId: report.id });
+});
+
+// Admin playback. The token can come as a query parameter so an <audio> tag can load it.
+app.get('/api/admin/recordings/:id', async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '') || req.query.token;
+  if (!drivers.verifyAdminToken(token)) return res.status(401).json({ error: 'Admin only' });
+  const rec = await extras.getRecording(req.params.id);
+  if (!rec) return res.status(404).json({ error: 'Recording not found or already deleted (kept 30 days).' });
+  res.setHeader('Content-Type', rec.mime);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(rec.data);
+});
+setInterval(() => extras.deleteOldRecordings(30).catch(() => {}), 6 * 3600 * 1000);
+
 // No auth needed — this is just informational (where to send money),
 // not sensitive. Configure your real numbers via env vars before deploying.
 app.get('/api/config/topup-numbers', (req, res) => {
@@ -222,7 +276,8 @@ app.get('/api/config/topup-numbers', (req, res) => {
 app.get('/api/config/support', (req, res) => {
   res.json({
     phone: process.env.SUPPORT_PHONE_NUMBER || null,
-    whatsapp: process.env.SUPPORT_WHATSAPP_NUMBER || null
+    whatsapp: process.env.SUPPORT_WHATSAPP_NUMBER || null,
+    smsEnabled: sms.SMS_ENABLED
   });
 });
 
@@ -652,9 +707,47 @@ function metersBetween(a, b) {
 function noteDriverMovement(t, lat, lng) {
   t.lastDriverPos = { lat, lng, at: Date.now() };
   if (!t.started) return;
+  // Off-route check: two readings in a row far from the pickup→destination line.
+  if (t.drop && !t.routeAlertSent && (t.serviceCategory || 'ride') === 'ride') {
+    if (extras.isOffRoute({ lat, lng }, t.pickup, t.drop)) {
+      t.offRouteCount = (t.offRouteCount || 0) + 1;
+      if (t.offRouteCount >= 2) { t.routeAlertSent = true; sendSafetyCheck(t, 'route'); }
+    } else t.offRouteCount = 0;
+  }
   if (!t.lastMove || t.lastMove.lat === null || metersBetween(t.lastMove, { lat, lng }) > STOP_MOVE_METERS) {
     t.lastMove = { lat, lng, at: Date.now() };
     t.stopAlertSent = false; // moving again — a later stop can trigger a fresh check
+  }
+}
+
+function trackLink(t) {
+  const base = (process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com').replace(/\/$/, '');
+  return `${base}/track.html?trip=${t.id}`;
+}
+
+// Texts the rider's trusted contacts (if they shared any for this trip).
+async function smsTrustedContacts(t, message) {
+  if (!t.trustedContacts || !t.trustedContacts.length) return { sent: 0 };
+  return sms.sendSms(t.trustedContacts.map(c => c.phone), message, t.country);
+}
+
+// "Is everything okay?" — reason 'stop' (not moving) or 'route' (far off the expected route).
+function sendSafetyCheck(t, reason) {
+  const now = Date.now();
+  const country = config.getCountry(t.country || config.DEFAULT_COUNTRY);
+  const minutes = t.lastMove ? Math.round((now - t.lastMove.at) / 60000) : 0;
+  const riderOnline = t.riderSocketId && io.sockets.sockets.get(t.riderSocketId);
+  if (riderOnline) {
+    io.to(t.riderSocketId).emit('trip:safetyCheck', {
+      threadId: t.id, reason, minutes,
+      emergencyNumber: country.emergencyNumber || null,
+      supportPhone: process.env.SUPPORT_PHONE_NUMBER || null
+    });
+  } else {
+    const what = reason === 'route' ? 'Ride went far off the expected route' : `Ride stopped for ${minutes} min`;
+    raiseStoppedRideReport(t, `${what} and the rider's app is offline.`);
+    smsTrustedContacts(t, `GoFair safety alert: ${t.riderName || 'Your contact'}'s ride ${reason === 'route' ? 'has gone off its expected route' : 'has not moved for ' + minutes + ' minutes'} and we can't reach them in the app. Driver ${t.driverName || ''} ${t.vehiclePlate || ''}. Live trip: ${trackLink(t)}`);
+    if (t.riderPhone) sms.sendSms([t.riderPhone], `GoFair: Is everything okay on your ride? If you need help call ${country.emergencyNumber || 'emergency services'}${process.env.SUPPORT_PHONE_NUMBER ? ' or GoFair on ' + process.env.SUPPORT_PHONE_NUMBER : ''}. If all is fine, ignore this message.`, t.country);
   }
 }
 
@@ -674,19 +767,7 @@ setInterval(() => {
     if (t.status !== 'accepted' || !t.started || t.stopAlertSent || !t.lastMove) continue;
     if (now - t.lastMove.at < STOP_ALERT_MS) continue;
     t.stopAlertSent = true;
-    const country = config.getCountry(t.country || config.DEFAULT_COUNTRY);
-    const riderOnline = t.riderSocketId && io.sockets.sockets.get(t.riderSocketId);
-    if (riderOnline) {
-      io.to(t.riderSocketId).emit('trip:safetyCheck', {
-        threadId: t.id,
-        minutes: Math.round((now - t.lastMove.at) / 60000),
-        emergencyNumber: country.emergencyNumber || null,
-        supportPhone: process.env.SUPPORT_PHONE_NUMBER || null
-      });
-    } else {
-      // Rider's app is closed or offline — they can't see the check, so flag it for an admin to follow up.
-      raiseStoppedRideReport(t, 'Ride stopped for ' + Math.round((now - t.lastMove.at) / 60000) + ' min and the rider\'s app is offline.');
-    }
+    sendSafetyCheck(t, 'stop');
   }
 }, 30000);
 
@@ -695,7 +776,8 @@ function requestPublicView(r) {
     id: r.id, riderName: r.riderName, pickup: r.pickup, drop: r.drop,
     pickupName: r.pickupName, dropName: r.dropName, proposedFare: r.proposedFare,
     vehicleType: r.vehicleType, serviceCategory: r.serviceCategory || 'ride', carTypeNote: r.carTypeNote || null,
-    country: r.country, km: r.km, status: r.status, createdAt: r.createdAt
+    country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
+    riderStats: r.riderStats || null
   };
 }
 function threadPublicView(t) {
@@ -952,6 +1034,8 @@ io.on('connection', (socket) => {
       carTypeNote: data.carTypeNote && data.carTypeNote !== 'Any' ? data.carTypeNote : null,
       status: 'open', createdAt: Date.now()
     };
+    // Drivers see the passenger's rating and trip history before accepting.
+    try { r.riderStats = await extras.riderStats(r.riderPhone); } catch (e) { r.riderStats = null; }
 
     // Market is fundamentally different from every other category: the
     // item and its price are already fixed by a specific shop's
@@ -1112,6 +1196,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       t.riderPhone = r.riderPhone;
       t.country = r.country;
       t.riderName = r.riderName;
+      t.pickup = r.pickup; t.drop = r.drop;
     }
     const driverSocket = io.sockets.sockets.get(t.driverSocketId);
     if (driverSocket) t.driverId = driverSocket.data.driverId;
@@ -1182,7 +1267,16 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       paymentMethod: 'cash', status: 'completed', createdAt: r?.createdAt
     });
 
-    socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver' });
+    extras.maybePayReferralBonus(t.driverId).then(async paid => {
+      if (paid && paid.bonus > 0) {
+        const referrer = await drivers.findById(paid.referrerId);
+        if (referrer) await broadcastWalletUpdate(paid.referrerId, referrer);
+        const sid = driverSocketsByDriverId.get(paid.referrerId);
+        if (sid) io.to(sid).emit('referral:bonus', { bonus: paid.bonus, currency: config.getCountry(referrer.country).currency });
+      }
+    }).catch(e => console.warn('referral check failed', e.message));
+
+    socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver', serviceCategory: t.serviceCategory || 'ride', hasRider: !!t.riderPhone });
     if (t.riderSocketId) {
       io.to(t.riderSocketId).emit('trip:completed', { threadId, price: t.finalPrice, role: 'rider', driverName: t.driverName });
     }
@@ -1254,8 +1348,44 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     const t = threads.get(threadId);
     if (!t || t.riderSocketId !== socket.id) return;
     if (!needHelp) { t.safetyOkAt = Date.now(); return; }
-    await raiseStoppedRideReport(t, 'Rider pressed "I need help" after the ride stopped.');
-    socket.emit('trip:safetyHelpSent', { threadId });
+    await raiseStoppedRideReport(t, 'Rider pressed "I need help" during the ride safety check.');
+    const smsResult = await smsTrustedContacts(t, `GoFair safety alert: ${t.riderName || 'Your contact'} pressed "I need help" during a GoFair ride. Driver ${t.driverName || ''} ${t.vehiclePlate || ''}. Live trip: ${trackLink(t)}. Please try to call them.`);
+    socket.emit('trip:safetyHelpSent', { threadId, contactsTexted: smsResult.sent || 0 });
+  });
+
+  // Rider shares the trip with trusted contacts when it starts. With SMS
+  // configured the server texts them; otherwise the phone opens WhatsApp/SMS.
+  socket.on('trip:notifyContacts', async ({ threadId, contacts }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId);
+    if (!t || t.riderSocketId !== socket.id) return reply({ error: 'Trip not found' });
+    t.trustedContacts = (Array.isArray(contacts) ? contacts : [])
+      .filter(c => c && c.phone).slice(0, 3)
+      .map(c => ({ name: String(c.name || '').slice(0, 40), phone: String(c.phone).slice(0, 20) }));
+    const car = [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ');
+    const msg = `${t.riderName || 'Your contact'} is on a GoFair trip with ${t.driverName || 'a driver'}${car ? ' (' + car + ')' : ''}. Follow it live: ${trackLink(t)}`;
+    const result = await smsTrustedContacts(t, msg);
+    reply({ ok: true, sent: result.sent || 0, simulated: !!result.simulated, message: msg });
+  });
+
+  // Driver rates the passenger after the trip.
+  socket.on('trip:rateRider', async ({ threadId, stars }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId);
+    const n = Number(stars);
+    if (!t || t.driverSocketId !== socket.id || !t.riderPhone || !Number.isInteger(n) || n < 1 || n > 5) return reply({ error: 'Could not save rating' });
+    await extras.rateRider({ riderPhone: t.riderPhone, driverId: t.driverId, threadId, stars: n });
+    reply({ ok: true });
+  });
+
+  // Tell the other person that audio recording is on (like Uber does).
+  socket.on('trip:recording', ({ threadId, on }) => {
+    const t = threads.get(threadId);
+    if (!t) return;
+    const by = t.driverSocketId === socket.id ? 'driver' : t.riderSocketId === socket.id ? 'rider' : null;
+    if (!by) return;
+    const other = by === 'driver' ? t.riderSocketId : t.driverSocketId;
+    if (other) io.to(other).emit('trip:recording', { threadId, by, on: !!on });
   });
 
   socket.on('trip:arrived', ({ threadId }) => {

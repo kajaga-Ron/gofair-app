@@ -221,6 +221,40 @@ async function initSchema() {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ratings_driver ON ratings(driver_id);
+
+    -- Drivers rate their passengers too, so other drivers can see who
+    -- they're about to pick up (like Yango).
+    CREATE TABLE IF NOT EXISTS rider_ratings (
+      id          TEXT PRIMARY KEY,
+      rider_phone TEXT NOT NULL,
+      driver_id   TEXT REFERENCES drivers(id) ON DELETE SET NULL,
+      thread_id   TEXT,
+      stars       INT NOT NULL CHECK (stars BETWEEN 1 AND 5),
+      ts          BIGINT NOT NULL,
+      UNIQUE (thread_id, driver_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_rider_ratings_phone ON rider_ratings(rider_phone);
+
+    -- Trip audio recordings. Only stored once someone chooses to send one
+    -- to the safety team; deleted automatically after 30 days.
+    CREATE TABLE IF NOT EXISTS trip_recordings (
+      id          TEXT PRIMARY KEY,
+      thread_id   TEXT,
+      role        TEXT NOT NULL,      -- 'rider' | 'driver'
+      phone       TEXT,
+      driver_id   TEXT,
+      mime        TEXT NOT NULL,
+      data        BYTEA NOT NULL,
+      seconds     INT,
+      report_id   TEXT,
+      ts          BIGINT NOT NULL
+    );
+
+    -- Driver referral programme.
+    ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_code TEXT;
+    ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referred_by TEXT;
+    ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_bonus_paid BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_drivers_referral_code ON drivers(referral_code) WHERE referral_code IS NOT NULL;
   `);
 }
 
