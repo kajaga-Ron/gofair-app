@@ -1529,9 +1529,15 @@ function rgShowAlert(icon, text){
 // servers), the phone asks the map service itself and keeps the answer
 // for a day, so each area is only downloaded once.
 const RG_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// Exact tag matches (no patterns) keep the query fast on the map server.
+// A box around the area (about 6.6 km across) with exact tag matches —
+// much lighter for the map server than circular searches.
 function rgQuery(lat, lng){
-  const at = `(around:3000,${lat},${lng})`, atPlace = `(around:6000,${lat},${lng})`;
-  return `[out:json][timeout:25];(node${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];way${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];node${at}["traffic_calming"~"^(hump|bump|table|cushion|rumble_strip|yes)$"];node${at}["highway"="speed_camera"];node${at}["railway"="level_crossing"];node${atPlace}["place"~"^(city|town|village|suburb|hamlet)$"]["name"];);out center 1500;`;
+  lat = Number(lat); lng = Number(lng);
+  const bbox = [lat-0.03, lng-0.03, lat+0.03, lng+0.03].map(n=>n.toFixed(4)).join(',');
+  const amen = ['school','kindergarten','college','university','hospital','police'].map(v=>`nw[amenity=${v}];`).join('');
+  const places = ['city','town','village','suburb'].map(v=>`node[place=${v}][name];`).join('');
+  return `[out:json][timeout:25][bbox:${bbox}];(${amen}node[traffic_calming];node[highway=speed_camera];node[railway=level_crossing];${places});out center 1500;`;
 }
 function rgToPoint(el){
   const t = el.tags || {};
@@ -1558,7 +1564,7 @@ async function rgPointsFromPhone(tile){
   const q = rgQuery((a*0.02).toFixed(4), (b*0.02).toFixed(4));
   for (const url of RG_OVERPASS){
     try{
-      const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(q) });
+      const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(q), signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined });
       if (!res.ok) continue;
       const data = await res.json();
       const seen = new Set(), points = [];

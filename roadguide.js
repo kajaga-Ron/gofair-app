@@ -63,16 +63,13 @@ function buildQuery({ lat, lng }) {
   const r = RADIUS_M, rPlace = RADIUS_M * 2;
   const at = `(around:${r},${lat},${lng})`;
   const atPlace = `(around:${rPlace},${lat},${lng})`;
-  return `[out:json][timeout:25];
-(
-  node${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];
-  way${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];
-  node${at}["traffic_calming"~"^(hump|bump|table|cushion|rumble_strip|yes)$"];
-  node${at}["highway"="speed_camera"];
-  node${at}["railway"="level_crossing"];
-  node${atPlace}["place"~"^(city|town|village|suburb|hamlet)$"]["name"];
-);
-out center 1500;`;
+  // A box around the tile with exact tag matches — far lighter for the map
+  // server than circular "around" searches.
+  void at; void atPlace;
+  const bbox = [lat - 0.03, lng - 0.03, lat + 0.03, lng + 0.03].map(n => n.toFixed(4)).join(',');
+  const amen = ['school', 'kindergarten', 'college', 'university', 'hospital', 'police'].map(v => `nw[amenity=${v}];`).join('');
+  const places = ['city', 'town', 'village', 'suburb'].map(v => `node[place=${v}][name];`).join('');
+  return `[out:json][timeout:25][bbox:${bbox}];(${amen}node[traffic_calming];node[highway=speed_camera];node[railway=level_crossing];${places});out center 1500;`;
 }
 
 // Turns one OpenStreetMap element into a GoFair road point, or null.
