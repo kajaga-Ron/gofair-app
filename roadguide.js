@@ -65,14 +65,14 @@ function buildQuery({ lat, lng }) {
   const atPlace = `(around:${rPlace},${lat},${lng})`;
   return `[out:json][timeout:25];
 (
-  node${at}["amenity"~"^(school|kindergarten|college|university|hospital|clinic|police)$"];
+  node${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];
   way${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];
   node${at}["traffic_calming"~"^(hump|bump|table|cushion|rumble_strip|yes)$"];
   node${at}["highway"="speed_camera"];
   node${at}["railway"="level_crossing"];
   node${atPlace}["place"~"^(city|town|village|suburb|hamlet)$"]["name"];
 );
-out center 400;`;
+out center 1500;`;
 }
 
 // Turns one OpenStreetMap element into a GoFair road point, or null.

@@ -1525,16 +1525,72 @@ function rgShowAlert(icon, text){
   el.classList.remove('hidden');
 }
 
+// If GoFair's server can't reach the free map service (some block cloud
+// servers), the phone asks the map service itself and keeps the answer
+// for a day, so each area is only downloaded once.
+const RG_OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+function rgQuery(lat, lng){
+  const at = `(around:3000,${lat},${lng})`, atPlace = `(around:6000,${lat},${lng})`;
+  return `[out:json][timeout:25];(node${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];way${at}["amenity"~"^(school|kindergarten|college|university|hospital|police)$"];node${at}["traffic_calming"~"^(hump|bump|table|cushion|rumble_strip|yes)$"];node${at}["highway"="speed_camera"];node${at}["railway"="level_crossing"];node${atPlace}["place"~"^(city|town|village|suburb|hamlet)$"]["name"];);out center 1500;`;
+}
+function rgToPoint(el){
+  const t = el.tags || {};
+  const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
+  if (lat == null || lng == null) return null;
+  let type = null;
+  if (['school','kindergarten','college','university'].includes(t.amenity)) type = 'school';
+  else if (['hospital','clinic'].includes(t.amenity)) type = 'hospital';
+  else if (t.amenity === 'police') type = 'police_station';
+  else if (t.traffic_calming) type = 'hump';
+  else if (t.highway === 'speed_camera') type = 'speed_camera';
+  else if (t.railway === 'level_crossing') type = 'rail_crossing';
+  else if (t.place) type = 'place';
+  if (!type) return null;
+  return { id:`osm_${el.type[0]}${el.id}`, type, lat, lng, name: t['name:en'] || t.name || null, placeKind: type === 'place' ? t.place : undefined };
+}
+async function rgPointsFromPhone(tile){
+  const key = 'gofair_rg_' + tile;
+  try{
+    const cached = JSON.parse(localStorage.getItem(key) || 'null');
+    if (cached && Date.now() - cached.at < 24*3600*1000) return cached.points;
+  }catch(e){}
+  const [a, b] = tile.split(':').map(Number);
+  const q = rgQuery((a*0.02).toFixed(4), (b*0.02).toFixed(4));
+  for (const url of RG_OVERPASS){
+    try{
+      const res = await fetch(url, { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:'data=' + encodeURIComponent(q) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const seen = new Set(), points = [];
+      for (const el of data.elements || []){ const p = rgToPoint(el); if (p && !seen.has(p.id)){ seen.add(p.id); points.push(p); } }
+      try{
+        // Keep at most ~40 areas on the phone.
+        const keys = Object.keys(localStorage).filter(k=>k.startsWith('gofair_rg_'));
+        if (keys.length > 40) keys.slice(0, keys.length - 40).forEach(k=>localStorage.removeItem(k));
+        localStorage.setItem(key, JSON.stringify({ at: Date.now(), points }));
+      }catch(e){}
+      return points;
+    }catch(e){ /* try the next map server */ }
+  }
+  return null;
+}
+
 async function rgFetchPoints(pos){
   const tile = `${Math.round(pos.lat/0.02)}:${Math.round(pos.lng/0.02)}`;
   const stale = Date.now() - RG.lastFetch > (dataSaver ? 300000 : 120000); // refresh live reports every 2 minutes (5 with data saver)
   if (tile === RG.tile && !stale) return;
+  const tileChanged = tile !== RG.tile;
   RG.tile = tile; RG.lastFetch = Date.now();
   try{
     const res = await fetch(`/api/road/points?lat=${pos.lat.toFixed(5)}&lng=${pos.lng.toFixed(5)}`);
     const data = await res.json();
-    if (Array.isArray(data.points)) RG.points = data.points;
     if (Array.isArray(data.live)) RG.live = data.live;
+    if (Array.isArray(data.points) && data.points.length) RG.points = data.points;
+    else if (tileChanged || !RG.points.length){
+      const fromPhone = await rgPointsFromPhone(tile);
+      if (fromPhone) RG.points = fromPhone;
+      else if (data.mapStatus && data.mapStatus.ok === false) RG.points = [];
+    }
     rgStatus(`On · watching ${RG.points.length + RG.live.length} points near you`);
   }catch(e){ rgStatus('On · could not load road points (no internet?) — will retry'); RG.lastFetch = 0; }
 }
