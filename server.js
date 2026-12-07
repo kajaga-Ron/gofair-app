@@ -42,6 +42,7 @@ const safetydesk = require('./safetydesk');
 const insurance = require('./insurance');
 const advances = require('./advances');
 const food = require('./food');
+const customer = require('./customer');
 const auth = require('./auth');
 const sms = require('./sms');
 
@@ -726,6 +727,70 @@ async function foodDelivered(t) {
   }
   await pushFoodStatus(await food.getOrder(o.id));
 }
+
+// ---------------- Split fare: friend's pay page ----------------
+app.get('/api/split/:id', async (req, res) => {
+  const sp = await customer.getSplit(req.params.id);
+  if (!sp) return res.status(404).json({ error: 'This payment link is not valid.' });
+  res.json({ id: sp.id, from: sp.requester_name || 'Your friend', amount: Number(sp.amount), currency: sp.currency, trip: sp.trip_label, status: sp.status,
+    methods: (config.getCountry(sp.country || config.DEFAULT_COUNTRY).mobileMoney || []).concat(['card']) });
+});
+app.post('/api/split/:id/pay', async (req, res) => {
+  const sp = await customer.getSplit(req.params.id);
+  if (!sp || !['pending', 'failed', 'paying'].includes(sp.status)) return res.status(400).json({ error: sp && sp.status === 'paid' ? 'Already paid — thank you!' : 'This payment link is not valid.' });
+  const { method, payPhone } = req.body || {};
+  const country = sp.country || config.DEFAULT_COUNTRY; const amount = Number(sp.amount);
+  try {
+    let r;
+    if (method === 'momo') r = await payments.momoRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, externalId: sp.id, payerMessage: 'GoFair shared trip', payeeNote: 'GoFair split', country });
+    else if (method === 'airtel') r = await payments.airtelRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, reference: sp.id, country });
+    else if (method === 'mpesa') r = await payments.mpesaRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, reference: sp.id });
+    else if (method === 'card') r = await payments.flwInitiatePayment({ amount, currency: sp.currency, txRef: sp.id, customerPhone: sp.friend_phone, customerName: sp.friend_name || 'Friend' });
+    else return res.status(400).json({ error: 'Choose how to pay.' });
+    await customer.updateSplit(sp.id, { status: 'paying', method, provider_ref: method === 'card' ? sp.id : (r.providerReferenceId || null) });
+    res.json({ ok: true, simulated: !!r.simulated, checkoutLink: r.link || null });
+  } catch (e) { res.status(502).json({ error: 'Could not start the payment — try again.' }); }
+});
+app.get('/api/split/:id/status', async (req, res) => {
+  const sp = await customer.getSplit(req.params.id);
+  if (!sp) return res.status(404).json({ error: 'Not found' });
+  if (sp.status === 'paying') {
+    try {
+      let check;
+      if (sp.method === 'momo') check = await payments.momoGetStatus(sp.provider_ref);
+      else if (sp.method === 'airtel') check = await payments.airtelGetStatus(sp.provider_ref, sp.country);
+      else if (sp.method === 'mpesa') check = await payments.mpesaGetStatus(sp.provider_ref);
+      else check = await payments.flwVerifyByTxRef(sp.provider_ref || sp.id);
+      if (check.status === 'SUCCESSFUL') {
+        await customer.updateSplit(sp.id, { status: 'paid', paid_at: Date.now() });
+        await customer.move(sp.requester_phone, Number(sp.amount), 'split_in', { currency: sp.currency, method: sp.method, note: `Share from ${sp.friend_name || sp.friend_phone}` });
+        const sid = riderSocketsByPhone.get(sp.requester_phone);
+        if (sid) io.to(sid).emit('split:paid', { name: sp.friend_name || sp.friend_phone, amount: Number(sp.amount), currency: sp.currency });
+        push.notifyRider(sp.requester_phone, { title: '💸 Your friend paid their share', body: `${sp.friend_name || sp.friend_phone} sent ${sp.currency} ${Number(sp.amount).toLocaleString()} to your GoFair wallet`, url: '/' }).catch(() => {});
+      } else if (check.status === 'FAILED') await customer.updateSplit(sp.id, { status: 'failed' });
+    } catch (e) {}
+  }
+  const now = await customer.getSplit(req.params.id);
+  res.json({ status: now.status });
+});
+
+// ---------------- Admin: support chat & rewards ----------------
+app.get('/api/admin/support', requireAdmin, async (req, res) => res.json({ conversations: await customer.conversations(req.query.status) }));
+app.get('/api/admin/support/:convId', requireAdmin, async (req, res) => { await customer.markSeen(req.params.convId); res.json({ messages: await customer.messages(req.params.convId) }); });
+app.post('/api/admin/support/:convId', requireAdmin, async (req, res) => {
+  if (req.body?.status) return res.json(await customer.setConvStatus(req.params.convId, req.body.status));
+  const m = await customer.addMessage({ convId: req.params.convId, who: 'agent', name: 'GoFair support', text: req.body?.text });
+  if (!m) return res.status(400).json({ error: 'Type a message.' });
+  await customer.markSeen(req.params.convId);
+  io.to('support:' + req.params.convId).emit('support:message', m);
+  // If the person isn't in the app, nudge them by push.
+  const c = req.params.convId;
+  if (c.startsWith('d:')) push.notifyDriver(c.slice(2), { title: '💬 GoFair support replied', body: m.text.slice(0, 120), url: '/?provider=1' }).catch(() => {});
+  else { const { rows } = await pool.query('SELECT phone FROM support_convs WHERE conv_id = $1', [c]); if (rows[0]?.phone) push.notifyRider(rows[0].phone, { title: '💬 GoFair support replied', body: m.text.slice(0, 120), url: '/' }).catch(() => {}); }
+  res.json({ ok: true, message: m });
+});
+app.get('/api/admin/points', requireAdmin, async (req, res) => res.json(await customer.pointsConfig()));
+app.post('/api/admin/points', requireAdmin, async (req, res) => res.json(await customer.savePointsConfig(req.body || {})));
 
 // ---------------- Rider photo check ----------------
 app.get('/api/rider/photo-status', async (req, res) => {
@@ -1649,6 +1714,10 @@ async function afterTripDone(t, country, fare) {
     if (sid) io.to(sid).emit('advance:repaid', { ...rep, currency });
   }
   if (t.foodOrderId) await foodDelivered(t).catch(e => console.warn('food', e.message));
+  if (t.riderPhone && !t.business) {
+    const earned = await customer.earnPoints(t.riderPhone, amountDue(t) || fare, currency).catch(() => null);
+    if (earned) { const sid = riderSocketsByPhone.get(t.riderPhone); if (sid) io.to(sid).emit('rewards:earned', earned); }
+  }
 }
 function amountDue(t) { return t.business ? 0 : Math.max(0, Math.round(((Number(t.finalPrice) || 0) - promoDiscountFor(t)) * 100) / 100); }
 // Records the promo use; for cash trips GoFair adds the discount to the driver's wallet.
@@ -1673,6 +1742,7 @@ function latLngOf(p) {
   return null;
 }
 const driverLivePos = new Map(); // driverId -> { lat, lng, at }
+const RIDE_PREFS = ['quiet', 'ac', 'luggage', 'child_seat', 'pet', 'wheelchair'];
 // Phone number privacy: 'show' (always), 'during_trip' (only while a trip is on), 'hidden' (in-app calls only).
 let PHONE_PRIVACY = 'during_trip';
 async function loadPhonePrivacy() { const v = await settings.getSetting('phonePrivacy').catch(() => null); if (['show', 'during_trip', 'hidden'].includes(v)) PHONE_PRIVACY = v; }
@@ -1687,7 +1757,7 @@ function requestPublicView(r) {
     vehicleType: r.vehicleType, serviceCategory: r.serviceCategory || 'ride', carTypeNote: r.carTypeNote || null,
     country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
     riderStats: r.riderStats || null, stops: r.stops || [], passengerName: r.passenger ? r.passenger.name : null,
-    womenOnly: !!r.womenOnly, pickupNote: r.pickupNote || null, riderPhotoVerified: !!r.riderPhotoVerified, foodOrder: !!r.foodOrderId,
+    womenOnly: !!r.womenOnly, pickupNote: r.pickupNote || null, riderPhotoVerified: !!r.riderPhotoVerified, foodOrder: !!r.foodOrderId, prefs: r.prefs || [],
     riskPickup: r.riskPickup || 0, riskDrop: r.riskDrop || 0, hasPromo: !!r.promo, businessName: r.business ? r.business.name : null,
     scheduledAt: r.scheduledAt || null
   };
@@ -2066,6 +2136,7 @@ io.on('connection', (socket) => {
       r.passenger = { name: String(data.passenger.name || 'Passenger').slice(0, 60), phone: String(data.passenger.phone).slice(0, 20) };
     }
     r.womenOnly = category === 'ride' && !!data.womenOnly;
+    r.prefs = (Array.isArray(data.prefs) ? data.prefs : []).filter(p => RIDE_PREFS.includes(p)).slice(0, 6);
     r.pickupNote = data.pickupNote ? String(data.pickupNote).replace(/\s+/g, ' ').trim().slice(0, 120) : null;
     const photo = await trust.riderPhotoStatus(r.riderPhone).catch(() => ({ verified: false }));
     r.riderPhotoVerified = !!photo.verified;
@@ -2290,7 +2361,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
       km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : [],
       pickupNote: r ? r.pickupNote || null : null, riderPhotoVerified: !!(r && r.riderPhotoVerified && !t.passenger),
-      businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null, cover: t.cover || null
+      businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null, cover: t.cover || null, prefs: r ? (r.prefs || []) : []
     });
     if (r) {
       if (t.passenger) {
@@ -2355,7 +2426,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       currency: config.getCountry(country).currency,
       pickupName: r?.pickupName ?? t.pickupName, dropName: r?.dropName ?? t.dropName, pickup: r?.pickup ?? t.pickup, drop: r?.drop ?? t.drop, km: r?.km ?? t.km,
       finalPrice: t.finalPrice, commissionAmount: result.commission, commissionRate,
-      paymentMethod: t.business ? 'business' : 'cash', status: 'completed', createdAt: r?.createdAt ?? t.createdAt
+      paymentMethod: t.business ? 'business' : (t.paidBy || 'cash'), status: 'completed', createdAt: r?.createdAt ?? t.createdAt
     });
     if (t.business) pool.query('UPDATE trips SET business_id = $2 WHERE thread_id = $1', [threadId, t.business.id]).catch(() => {});
     await finishPromo(t, country, { creditDriver: true }).catch(e => console.warn('promo', e.message));
@@ -2372,7 +2443,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       }
     }).catch(e => console.warn('referral check failed', e.message));
 
-    const receipt = tripReceipt(t, { commission: result.commission, paymentMethod: t.business ? 'business' : 'cash', country });
+    const receipt = tripReceipt(t, { commission: result.commission, paymentMethod: t.business ? 'business' : (t.paidBy || 'cash'), country });
     socket.emit('wallet:update', await drivers.walletView(await drivers.findById(t.driverId)));
     socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver', serviceCategory: t.serviceCategory || 'ride', hasRider: !!t.riderPhone, receipt });
     if (t.riderSocketId) {
@@ -2487,8 +2558,128 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     reply({ ok: true, notified: a?.notified || [], contactsTexted: c?.sent || 0 });
   });
 
-  // Admin dashboards join a room for live safety alerts.
-  socket.on('admin:join', ({ token }) => { if (drivers.verifyAdminToken(token)) socket.join('admin:safety'); });
+  // Admin dashboards join rooms for live safety alerts and support chats.
+  socket.on('admin:join', ({ token }) => { if (drivers.verifyAdminToken(token)) { socket.join('admin:safety'); socket.join('admin:support'); } });
+
+  // ---------------- Customer wallet ----------------
+  const myPhone = () => socket.data.role === 'rider' && socket.data.riderPhone && !/^guest/.test(socket.data.riderPhone) ? socket.data.riderPhone : null;
+  socket.on('wallet:get', async (_, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const ph = myPhone(); if (!ph) return reply({ error: 'Add your phone number first.' });
+    const cur = config.getCountry(socket.data.country || config.DEFAULT_COUNTRY).currency;
+    reply({ ...(await customer.wallet(ph)), currency: cur, rewards: await customer.rewardsView(ph, cur), mobileMoney: config.getCountry(socket.data.country || config.DEFAULT_COUNTRY).mobileMoney || [] });
+  });
+  socket.on('wallet:topup', async ({ amount, method, payPhone }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const ph = myPhone(); if (!ph) return reply({ error: 'Add your phone number first.' });
+    const country = socket.data.country || config.DEFAULT_COUNTRY; const cur = config.getCountry(country).currency;
+    amount = Math.round(Number(amount) * 100) / 100;
+    if (!(amount > 0)) return reply({ error: 'Enter an amount.' });
+    if (method !== 'card' && !(config.getCountry(country).mobileMoney || []).includes(method)) return reply({ error: 'That payment method is not available here.' });
+    const txId = await customer.startTopup(ph, amount, method, null, cur);
+    try {
+      let r;
+      if (method === 'momo') r = await payments.momoRequestToPay({ amount, phoneNumber: payPhone || ph, externalId: txId, payerMessage: 'GoFair wallet top-up', payeeNote: 'GoFair wallet', country });
+      else if (method === 'airtel') r = await payments.airtelRequestToPay({ amount, phoneNumber: payPhone || ph, reference: txId, country });
+      else if (method === 'mpesa') r = await payments.mpesaRequestToPay({ amount, phoneNumber: payPhone || ph, reference: txId });
+      else r = await payments.flwInitiatePayment({ amount, currency: cur, txRef: txId, customerPhone: ph, customerName: socket.data.name || 'Customer' });
+      await customer.setTopupRef(txId, r.providerReferenceId || txId);
+      reply({ ok: true, txId, simulated: !!r.simulated, checkoutLink: r.link || null });
+    } catch (e) { await customer.finishTopup(txId, false); reply({ error: 'Could not start the payment — try again.' }); }
+  });
+  socket.on('wallet:topupStatus', async ({ txId }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const tx = await customer.getTx(txId);
+    const ph = myPhone();
+    if (!tx || !ph || tx.phone_key !== customer.phoneKey(ph)) return reply({ error: 'Not found' });
+    if (tx.status !== 'pending') return reply({ status: tx.status, wallet: await customer.wallet(ph) });
+    let check;
+    try {
+      if (tx.method === 'momo') check = await payments.momoGetStatus(tx.provider_ref);
+      else if (tx.method === 'airtel') check = await payments.airtelGetStatus(tx.provider_ref, socket.data.country);
+      else if (tx.method === 'mpesa') check = await payments.mpesaGetStatus(tx.provider_ref);
+      else check = await payments.flwVerifyByTxRef(tx.id);
+    } catch (e) { return reply({ status: 'pending' }); }
+    if (check.status === 'SUCCESSFUL') await customer.finishTopup(txId, true);
+    else if (check.status === 'FAILED') await customer.finishTopup(txId, false);
+    const after = await customer.getTx(txId);
+    reply({ status: after.status, wallet: await customer.wallet(ph) });
+  });
+  socket.on('trip:payWallet', async ({ threadId }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId); const ph = myPhone();
+    if (!t || t.status !== 'accepted' || !ph || t.riderPhone !== ph) return reply({ error: 'This trip is not ready for payment.' });
+    if (t.business) return reply({ error: `This ride is charged to ${t.business.name}.` });
+    if (t.paidBy) return reply({ error: 'This trip is already paid.' });
+    const due = amountDue(t);
+    const country = t.country || config.DEFAULT_COUNTRY; const cur = config.getCountry(country).currency;
+    const m = await customer.move(ph, -due, 'trip', { currency: cur, method: 'wallet', note: `Trip with ${t.driverName || 'driver'}`, ref: t.id });
+    if (m.error) return reply(m);
+    t.paidBy = 'wallet';
+    await growth.creditWallet(t.driverId, due, 'Trip paid from the customer\'s GoFair wallet', 'rider_wallet').catch(e => console.warn('wallet credit', e.message));
+    const d = await drivers.findById(t.driverId); if (d) await broadcastWalletUpdate(t.driverId, d).catch(() => {});
+    if (t.driverSocketId) io.to(t.driverSocketId).emit('trip:paidWallet', { threadId, amount: due, currency: cur });
+    reply({ ok: true, paid: due, balance: m.balance });
+  });
+
+  // ---------------- Split fare ----------------
+  socket.on('split:create', async ({ threadId, friends }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const t = threads.get(threadId); const ph = myPhone();
+    if (!t || !ph || t.riderPhone !== ph) return reply({ error: 'Trip not found.' });
+    const country = t.country || config.DEFAULT_COUNTRY; const cur = config.getCountry(country).currency;
+    const total = t.business ? 0 : amountDue(t);
+    const r = await customer.createSplits({ threadId, requesterPhone: ph, requesterName: t.riderName || socket.data.name, friends, total, currency: cur, country,
+      tripLabel: `${t.pickupName || ''}${t.dropName ? ' → ' + t.dropName : ''}` });
+    if (r.error) return reply(r);
+    const base = process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com';
+    for (const sp of r.splits) {
+      sms.sendSms([sp.phone], `${t.riderName || 'Your friend'} asks you to pay your share of a GoFair trip: ${cur} ${sp.amount.toLocaleString()}. Pay here: ${base}/pay.html?s=${sp.id}`, country).catch(() => {});
+      sp.link = `${base}/pay.html?s=${sp.id}`;
+    }
+    reply(r);
+  });
+  socket.on('split:list', async ({ threadId }, ack) => {
+    const ph = myPhone(); if (typeof ack === 'function') ack({ splits: ph ? await customer.splitsFor(threadId, ph) : [] });
+  });
+
+  // ---------------- Rewards ----------------
+  socket.on('rewards:redeem', async (_, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const ph = myPhone(); if (!ph) return reply({ error: 'Add your phone number first.' });
+    reply(await customer.redeemPoints(ph, config.getCountry(socket.data.country || config.DEFAULT_COUNTRY).currency));
+  });
+
+  // ---------------- Live support chat ----------------
+  const convOf = () => socket.data.role === 'driver' && socket.data.driverId ? 'd:' + socket.data.driverId
+    : (myPhone() ? 'r:' + customer.phoneKey(myPhone()) : null);
+  socket.on('support:open', async (_, ack) => {
+    const c = convOf(); if (!c) return typeof ack === 'function' && ack({ error: 'Add your phone number first.' });
+    socket.join('support:' + c);
+    const room = io.sockets.adapter.rooms.get('admin:support');
+    if (typeof ack === 'function') ack({ convId: c, messages: await customer.messages(c), agentsOnline: room ? room.size : 0 });
+  });
+  socket.on('support:send', async ({ text }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const c = convOf(); if (!c) return reply({ error: 'Add your phone number first.' });
+    const isDriver = c.startsWith('d:');
+    const before = await customer.messages(c);
+    const m = await customer.addMessage({ convId: c, who: 'user', name: socket.data.name || (isDriver ? 'Driver' : 'Customer'),
+      text, phone: isDriver ? socket.data.phone : myPhone(), role: isDriver ? 'driver' : 'rider', country: socket.data.country });
+    if (!m) return reply({ error: 'Type a message.' });
+    socket.join('support:' + c);
+    io.to('support:' + c).emit('support:message', m);
+    io.to('admin:support').emit('support:new', { convId: c, name: m.name, text: m.text });
+    reply({ ok: true });
+    const room = io.sockets.adapter.rooms.get('admin:support');
+    const recentBot = before.slice(-3).some(x => x.who === 'bot');
+    if (!(room && room.size) && !recentBot) {
+      const bot = await customer.addMessage({ convId: c, who: 'bot', name: 'GoFair', text: 'Thanks — your message is with the GoFair team and we\'ll reply here as soon as someone is available. If you are in danger, use the 🚨 SOS button in your trip or call the emergency number.' });
+      io.to('support:' + c).emit('support:message', bot);
+    }
+  });
+
+  // Driver's phone reports its own speeding warnings (counted in the safety score).
 
   // Driver's phone reports its own speeding warnings (counted in the safety score).
   socket.on('driver:event', ({ kind }) => {
@@ -2714,6 +2905,7 @@ initSchema()
   .then(() => insurance.initInsurance())
   .then(() => advances.initAdvances())
   .then(() => food.initFood())
+  .then(() => customer.initCustomer())
   .then(() => pool.query(`CREATE TABLE IF NOT EXISTS driver_sms_alerts (driver_id TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, lat DOUBLE PRECISION, lng DOUBLE PRECISION, last_sent BIGINT, updated_at BIGINT NOT NULL)`))
   .then(() => loadPhonePrivacy())
   .then(() => {

@@ -290,6 +290,18 @@
   .fo-steps{display:flex;gap:4px;margin:8px 0;}
   .fo-steps span{flex:1;height:6px;border-radius:3px;background:#E3DED3;}
   .fo-steps span.on{background:var(--teal);}
+  .pref-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;}
+  .pref-chips button{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;color:var(--ink);}
+  .pref-chips button.on{background:var(--asphalt);color:#fff;border-color:var(--asphalt);}
+  .wallet-big{font-size:30px;font-weight:900;margin:4px 0;}
+  .tier{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;background:#FDF3E1;color:#92400E;}
+  .chat-fab{position:fixed;right:14px;top:calc(86px + env(safe-area-inset-top));z-index:700;width:46px;height:46px;border-radius:50%;border:none;background:var(--teal);color:#fff;font-size:24px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;}
+  .chat-fab .dot{position:absolute;top:4px;right:4px;width:12px;height:12px;border-radius:50%;background:var(--rust);display:none;}
+  .chat-log{max-height:52vh;overflow-y:auto;display:flex;flex-direction:column;gap:6px;padding:6px 0;}
+  .chat-log .m{max-width:82%;padding:8px 11px;border-radius:14px;font-size:14px;line-height:1.35;}
+  .chat-log .m.user{align-self:flex-end;background:var(--asphalt);color:#fff;border-bottom-right-radius:4px;}
+  .chat-log .m.agent,.chat-log .m.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px;}
+  .chat-log .m small{display:block;opacity:.6;font-size:10.5px;margin-top:2px;}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -362,7 +374,8 @@
     </div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <button class="chat-fab" id="chatFab" aria-label="Chat with GoFair support">💬<span class="dot"></span></button>
+<div id="toast" class="toast"></div>
   <div class="locate-btn" id="locateBtn" style="bottom:calc(38vh + 14px);">◎</div>
 
   <!-- ============ RIDER SHEET ============ -->
@@ -390,6 +403,7 @@
         <label class="btn btn-primary">Take photo<input type="file" accept="image/*" capture="user" id="riderPhotoInput" hidden></label>
       </div>
       <button class="btn btn-primary" id="btnFood" style="margin-top:8px;">🍲 Order food from restaurants</button>
+      <button class="btn btn-outline" id="btnWallet" style="margin-top:8px;">👛 GoFair wallet & rewards</button>
       <button class="btn btn-outline" id="btnIntercity" style="margin-top:8px;">🚌 Intercity — travel between towns</button>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
       <div class="app-row">
@@ -467,6 +481,11 @@
         <div id="promoMsg" class="sub" style="margin:4px 0 0;"></div>
       </div>
       <label class="sub" id="forSomeoneElseRow" style="display:flex;gap:8px;align-items:center;margin:12px 0 0;"><input type="checkbox" id="forSomeoneElse"> <span data-i18n="plan.forSomeone">👤 This ride is for someone else</span></label>
+      <div class="pref-chips" id="prefChips">
+        <button type="button" data-pref="quiet">🤫 Quiet ride</button><button type="button" data-pref="ac">❄️ AC please</button>
+        <button type="button" data-pref="luggage">🧳 Luggage</button><button type="button" data-pref="child_seat">👶 Child seat</button>
+        <button type="button" data-pref="pet">🐾 Pet</button><button type="button" data-pref="wheelchair">♿ Wheelchair</button>
+      </div>
       <label class="wo-row" id="womenOnlyRow"><input type="checkbox" id="womenOnly"> <span>👩 Women drivers only<small>For women riders. Only women drivers checked by GoFair will see this request, so it may take longer.</small></span></label>
       <div id="paxFields" class="field-stack hidden" style="margin-top:8px;">
         <div class="field"><input id="paxName" placeholder="Passenger's name"></div>
@@ -553,6 +572,8 @@
         <label class="sub" for="mmPayPhone" style="display:block;margin:6px 0 2px;">Pay from this number</label>
         <input id="mmPayPhone" type="tel" autocomplete="tel" class="mm-phone">
       </div>
+      <button class="btn btn-outline" id="btnPayWallet" style="margin-top:8px;">👛 Pay from GoFair wallet</button>
+      <button class="btn btn-outline" id="btnSplitFare" style="margin-top:8px;">👥 Split the fare with friends</button>
       <button class="btn btn-primary" id="btnPayByCard" style="margin-top:8px;background:var(--asphalt);color:#fff;">💳 Pay by Visa / Mastercard</button>
       <div id="cardPayWaiting" class="hidden" style="text-align:center;padding:10px 0 2px;">
         <div class="pulse-ring" style="width:34px;height:34px;border-color:var(--teal);margin:0 auto 8px;"></div>
@@ -1035,6 +1056,7 @@ async function resolveCountryForCoords(lat, lng){
 function applyCountry(match){
   if (!match || match.code === myCountry) return;
   myCountry = match.code;
+  try{ localStorage.setItem('gofair_country', match.code); }catch(e){}
   setCurrentCurrency(match.currency);
   if (typeof syncCountrySelects === 'function') syncCountrySelects();
   identify(); // re-sync the server session — matching, fare rates, and driver rooms all key off this
@@ -1045,7 +1067,22 @@ function applyCountry(match){
 // moment a real pickup point is set (see setPickup), THAT takes over as
 // the source of truth instead, since a rider can be arranging a trip for
 // somewhere they aren't physically standing.
+// Without GPS: last country the person used, else the phone's time zone.
+const TZ_COUNTRY = { 'Africa/Kampala':'UG', 'Africa/Lusaka':'ZM', 'Africa/Blantyre':'MW', 'Africa/Gaborone':'BW', 'Africa/Harare':'ZW', 'Africa/Kigali':'RW', 'Africa/Nairobi':'KE', 'Africa/Juba':'SS' };
+async function fallbackCountry(){
+  let code = null;
+  try{ code = localStorage.getItem('gofair_country'); }catch(e){}
+  if (!code){ try{ code = TZ_COUNTRY[Intl.DateTimeFormat().resolvedOptions().timeZone] || null; }catch(e){} }
+  if (!code || code === myCountry) return;
+  const cfg = await getCountryConfig();
+  const match = (cfg.allCountries || []).find(c=> c.code === code && c.active);
+  if (!match) return;
+  if (match.mapCenter && typeof map !== 'undefined' && map) map.setView(match.mapCenter, 12);
+  applyCountry(match);
+  if (typeof recalcFare === 'function') recalcFare();
+}
 async function detectCountryFromGPS(){
+  fallbackCountry();
   if (!navigator.geolocation) return;
   navigator.geolocation.getCurrentPosition(async (pos)=>{
     const match = await resolveCountryForCoords(pos.coords.latitude, pos.coords.longitude);
@@ -1396,6 +1433,7 @@ function configureFareUIForSelection(){
   if (typeof updateWhenUI === 'function') updateWhenUI(true);
   document.getElementById('forSomeoneElseRow')?.classList.toggle('hidden', selectedCategory !== 'ride');
   document.getElementById('womenOnlyRow')?.classList.toggle('hidden', selectedCategory !== 'ride');
+  document.getElementById('prefChips')?.classList.toggle('hidden', selectedCategory !== 'ride');
   if (selectedCategory !== 'ride') document.getElementById('womenOnly').checked = false;
   if (selectedCategory !== 'ride'){ const c = document.getElementById('forSomeoneElse'); if (c){ c.checked = false; document.getElementById('paxFields').classList.add('hidden'); } }
   recalcFare();
@@ -1434,6 +1472,7 @@ document.getElementById('btnRequest').onclick = ()=>{
     proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote,
     stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined,
     womenOnly: selectedCategory === 'ride' && document.getElementById('womenOnly').checked,
+    prefs: selectedCategory === 'ride' ? [...document.querySelectorAll('#prefChips .on')].map(b=>b.dataset.pref) : [],
     business: document.getElementById('chargeBusiness').checked && !document.getElementById('businessRow').classList.contains('hidden'),
     promoCode: (!document.getElementById('chargeBusiness').checked && PROMO.code) || undefined,
     pickupNote: document.getElementById('pickupNote').value.trim() || undefined
@@ -1585,6 +1624,7 @@ function renderActiveTrip(info){
       ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="${gmapsDirLink(info.drop, info.stops)}">🧭 Navigate to destination${(info.stops||[]).length ? ' (with stops)' : ''}</a>` : ''}
     </div>
     ${info.pickupNote ? `<div class="req-note">📝 ${escapeHtml(info.pickupNote)}</div>` : ''}
+    ${info.prefs && info.prefs.length ? `<div>${prefBadges(info.prefs)}</div>` : ''}
     ${info.businessName ? `<div class="req-note">💼 Business ride for ${escapeHtml(info.businessName)} — don't collect money; the fare goes to your wallet.</div>` : ''}
     ${info.promoCode ? `<div class="req-note">🎟️ Customer used promo ${escapeHtml(info.promoCode)} — collect the lower amount shown at the end; GoFair adds the difference to your wallet.</div>` : ''}
     <button class="btn btn-outline" id="btnDashcam" style="margin-top:8px;">🎥 Start dashcam</button>
@@ -3546,7 +3586,7 @@ async function pollCardPayment(paymentId){
 }
 
 // ---- Pay the fare by mobile money ----
-const MM_NAMES = { momo:'MTN MoMo', airtel:'Airtel Money', mpesa:'M-Pesa', card:'card', cash:'cash', business:'business account' };
+const MM_NAMES = { momo:'MTN MoMo', airtel:'Airtel Money', mpesa:'M-Pesa', card:'card', cash:'cash', business:'business account', wallet:'GoFair wallet' };
 function payMethodName(m){ return MM_NAMES[m] || m || 'cash'; }
 function countryMobileMoney(){
   const c = (window.__countryCfg || []).find(x=> x.code === myCountry);
@@ -3557,6 +3597,8 @@ function renderMobileMoneyPay(gettingPaid){
   const bizRide = !!(matchedInfo && matchedInfo.businessName);
   const list = gettingPaid || bizRide ? [] : countryMobileMoney();
   document.getElementById('btnPayByCard').classList.toggle('hidden', gettingPaid || bizRide);
+  document.getElementById('btnPayWallet').classList.toggle('hidden', gettingPaid || bizRide);
+  document.getElementById('btnSplitFare').classList.toggle('hidden', gettingPaid || bizRide || /^guest/.test(myPhone));
   document.getElementById('payIntro').textContent = bizRide ? `💼 This ride is charged to ${matchedInfo.businessName} — nothing to pay.` : 'Paying cash? The trip finishes once your driver marks it complete. Or pay in the app now:';
   box.classList.toggle('hidden', !list.length);
   document.getElementById('mmPayBtns').innerHTML = list.map(m=>`<button class="btn mm-${m}" data-mmpay="${m}">Pay with ${MM_NAMES[m]}</button>`).join('');
@@ -4296,6 +4338,125 @@ async function openRestaurantOrders(){
 socket.on('food:newOrder', (o)=>{ try{ ringBurst(); }catch(e){} speak('New food order.'); toast(`🍲 New food order from ${o.riderName || 'a customer'} — open Food orders`); });
 socket.on('food:ready', ({ place })=>{ toast(`🍲 ${place}: the food is ready for pickup`); speak('The food is ready for pickup.'); });
 
+// =================== Ride preferences ===================
+const PREF_LABEL = { quiet:'🤫 Quiet ride', ac:'❄️ AC please', luggage:'🧳 Luggage', child_seat:'👶 Child seat', pet:'🐾 Pet', wheelchair:'♿ Wheelchair' };
+function prefBadges(list){ return (list || []).map(p=> `<span class="req-badge pr">${PREF_LABEL[p] || p}</span>`).join(''); }
+document.querySelectorAll('#prefChips [data-pref]').forEach(b=> b.onclick = ()=> b.classList.toggle('on'));
+
+// =================== GoFair wallet & rewards ===================
+document.getElementById('btnWallet').onclick = ()=> openWallet();
+function walletGet(){ return new Promise(res=> socket.emit('wallet:get', {}, res)); }
+async function openWallet(){
+  if (!myPhone || /^guest/.test(myPhone)){ toast('Add your phone number first'); return; }
+  const P = openPanel('👛 GoFair wallet', '<p class="sub">Loading…</p>');
+  const render = async ()=>{
+    const w = await walletGet();
+    if (w.error){ P.body.innerHTML = `<p class="sub">${escapeHtml(w.error)}</p>`; return; }
+    const cur = w.currency, rw = w.rewards || {};
+    P.body.innerHTML = `<div class="sub" style="margin:0;">Balance</div><div class="wallet-big">${cur} ${fmtUGX(w.balance)}</div>
+      <p class="sub" style="margin-top:0;">Pay trips with one tap. Money from friends who split a fare, and your rewards, also land here.</p>
+      <div class="gp-card"><b>Top up</b>
+        <div class="gp-two"><label class="gp-field">Amount (${cur})<input id="wtAmt" type="number" inputmode="numeric"></label>
+        <label class="gp-field">Pay with<select id="wtM">${(w.mobileMoney||[]).map(m=>`<option value="${m}">${MM_NAMES[m]}</option>`).join('')}<option value="card">Visa / Mastercard</option></select></label></div>
+        <label class="gp-field" id="wtPhRow">Mobile money number<input id="wtPh" type="tel" value="${escapeHtml(myPhone)}"></label>
+        <button class="btn btn-primary" id="wtGo">Top up</button><div class="sub" id="wtMsg"></div></div>
+      ${rw.enabled ? `<div class="gp-card"><b>⭐ GoFair Points</b> <span class="tier">${escapeHtml(rw.tier)}</span>
+        <div class="wallet-big" style="font-size:24px;">${rw.points} points</div>
+        <div class="sub" style="margin:0;">You earn points on every trip${rw.tier !== 'Bronze' ? ' — extra as a ' + escapeHtml(rw.tier) + ' member' : ''}. 100 points = ${rw.cashbackPct}% back into your wallet.
+        ${rw.next ? `<br>${rw.next.tripsNeeded} more trip${rw.next.tripsNeeded===1?'':'s'} this month to reach <b>${escapeHtml(rw.next.name)}</b> (more points per trip).` : ''}</div>
+        ${rw.worth > 0 ? `<button class="btn btn-primary" id="rwGo" style="margin-top:8px;">Turn points into ${cur} ${fmtUGX(rw.worth)}</button>` : ''}</div>` : ''}
+      <div class="gp-card"><b>History</b>${(w.history||[]).map(h=>`<div class="rc-row"><span>${({topup:'Top-up',trip:'Trip',split_in:'From a friend',reward:'Points reward',refund:'Refund'})[h.kind] || h.kind}${h.status==='pending'?' (waiting)':''}<br><span class="sub" style="margin:0;">${fmtWhen(h.at)}${h.note ? ' · ' + escapeHtml(h.note) : ''}</span></span><span style="color:${h.amount<0?'var(--rust)':'#1E6B3A'};font-weight:800;">${h.amount<0?'−':'+'} ${fmtUGX(Math.abs(h.amount))}</span></div>`).join('') || '<p class="sub">Nothing yet.</p>'}</div>`;
+    const m = P.body.querySelector('#wtM'); const row = ()=> P.body.querySelector('#wtPhRow').classList.toggle('hidden', m.value === 'card'); m.onchange = row; row();
+    P.body.querySelector('#wtGo').onclick = ()=>{
+      const amount = Number(P.body.querySelector('#wtAmt').value); if (!amount){ toast('Enter an amount'); return; }
+      const msg = P.body.querySelector('#wtMsg');
+      socket.emit('wallet:topup', { amount, method: m.value, payPhone: P.body.querySelector('#wtPh').value }, async (r)=>{
+        if (!r || r.error){ msg.textContent = r?.error || 'Could not start the payment'; return; }
+        if (r.checkoutLink && !r.simulated) window.open(r.checkoutLink, '_blank');
+        msg.textContent = r.simulated ? 'Test mode: this top-up confirms itself in a few seconds…' : (m.value === 'card' ? 'Complete the card payment in the new tab…' : 'Approve the payment on your phone…');
+        for (let i=0;i<40;i++){
+          await new Promise(x=>setTimeout(x,3000));
+          const st = await new Promise(x=> socket.emit('wallet:topupStatus', { txId: r.txId }, x));
+          if (st.status === 'done'){ toast('Wallet topped up ✓'); render(); return; }
+          if (st.status === 'failed'){ msg.textContent = 'The payment did not go through.'; return; }
+        }
+      });
+    };
+    const rg = P.body.querySelector('#rwGo'); if (rg) rg.onclick = ()=> socket.emit('rewards:redeem', {}, (r)=>{ toast(r.error || `⭐ ${cur} ${fmtUGX(r.value)} added to your wallet`); render(); });
+  };
+  render();
+}
+document.getElementById('btnPayWallet').onclick = async ()=>{
+  if (!matchedInfo) return;
+  const w = await walletGet();
+  if (w.error){ toast(w.error); return; }
+  if (!confirmBox(`Pay this trip from your GoFair wallet? Balance: ${w.currency} ${fmtUGX(w.balance)}`)) return;
+  socket.emit('trip:payWallet', { threadId: matchedInfo.threadId }, (r)=>{
+    if (!r || r.error){ toast(r?.error || 'Could not pay'); if (r && /Not enough/.test(r.error)) openWallet(); return; }
+    toast(`Paid ${fmtUGX(r.paid)} from your wallet ✓ — no cash needed`);
+    ['btnPayWallet','btnPayByCard','mmPayBox'].forEach(id=> document.getElementById(id).classList.add('hidden'));
+    document.getElementById('payIntro').textContent = '✅ Paid from your GoFair wallet.';
+  });
+};
+socket.on('trip:paidWallet', ({ amount, currency })=>{ toast(`👛 Customer paid ${currency} ${fmtUGX(amount)} from their GoFair wallet — don't collect cash`); speak('The customer has paid from their GoFair wallet. Do not collect cash.'); });
+socket.on('rewards:earned', ({ points })=>{ setTimeout(()=> toast(`⭐ You earned ${points} GoFair Points`), 3500); });
+socket.on('split:paid', ({ name, amount, currency })=> toast(`💸 ${name} paid ${currency} ${fmtUGX(amount)} into your wallet`));
+
+// =================== Split fare ===================
+document.getElementById('btnSplitFare').onclick = ()=> openSplit();
+function openSplit(){
+  if (!matchedInfo) return;
+  const threadId = matchedInfo.threadId;
+  const P = openPanel('👥 Split the fare', `<p class="sub" style="margin-top:0;">Pay the driver as usual. Each friend gets an SMS link to pay you their share by mobile money, straight into your GoFair wallet.</p>
+    <div id="spRows">${[0,1].map(i=>`<div class="gp-two"><label class="gp-field">Friend's name<input data-spn="${i}"></label><label class="gp-field">Phone<input data-spp="${i}" type="tel"></label></div>`).join('')}</div>
+    <button class="link-btn" id="spAdd">+ Add another friend</button>
+    <button class="btn btn-primary" id="spGo">Send payment requests</button><div id="spList"></div>`);
+  let n = 2;
+  P.body.querySelector('#spAdd').onclick = ()=>{ if (n >= 4) return; P.body.querySelector('#spRows').insertAdjacentHTML('beforeend', `<div class="gp-two"><label class="gp-field">Friend's name<input data-spn="${n}"></label><label class="gp-field">Phone<input data-spp="${n}" type="tel"></label></div>`); n++; };
+  const showList = ()=> socket.emit('split:list', { threadId }, (r)=>{
+    P.body.querySelector('#spList').innerHTML = (r.splits || []).map(x=>`<div class="rc-row"><span>${escapeHtml(x.name || x.phone)}</span><span>${x.currency} ${fmtUGX(x.amount)} · ${x.status === 'paid' ? '✅ paid' : 'waiting'}</span></div>`).join('');
+  });
+  P.body.querySelector('#spGo').onclick = ()=>{
+    const friends = [...Array(n).keys()].map(i=> ({ name: P.body.querySelector(`[data-spn="${i}"]`)?.value, phone: P.body.querySelector(`[data-spp="${i}"]`)?.value })).filter(f=> f.phone && f.phone.trim());
+    socket.emit('split:create', { threadId, friends }, async (r)=>{
+      if (!r || r.error){ toast(r?.error || 'Could not send'); return; }
+      toast(`Sent — each friend pays ${fmtUGX(r.share)}`);
+      const links = r.splits.map(x=> `${x.name || x.phone}: ${x.link}`).join('\n');
+      if (navigator.share){ try{ await navigator.share({ title:'GoFair — pay your share', text: `Pay your share of our trip (${fmtUGX(r.share)} each):\n${links}` }); }catch(e){} }
+      showList();
+    });
+  };
+  showList();
+}
+
+// =================== Live support chat ===================
+var SUPPORT = { open:false, panel:null };
+document.getElementById('chatFab').onclick = ()=> openSupportChat();
+function openSupportChat(){
+  if (role !== 'driver' && (!myPhone || /^guest/.test(myPhone))){ toast('Add your phone number first'); return; }
+  document.querySelector('#chatFab .dot').style.display = 'none';
+  const P = openPanel('💬 GoFair support', `<div class="chat-log" id="supLog"><p class="sub">Connecting…</p></div>
+    <div class="promo-row" style="margin:0;"><div class="pr-in"><input id="supIn" placeholder="Type your message" style="text-transform:none;"><button class="btn btn-primary" id="supSend">Send</button></div></div>
+    <p class="sub" style="margin:6px 0 0;">In danger? Use 🚨 SOS in your trip or call the emergency number.</p>`);
+  SUPPORT.open = true; SUPPORT.panel = P;
+  const log = P.body.querySelector('#supLog');
+  const add = (m)=>{ if (log.querySelector('.sub')) log.innerHTML = ''; log.insertAdjacentHTML('beforeend', `<div class="m ${m.who}">${escapeHtml(m.text)}<small>${m.who === 'user' ? 'You' : escapeHtml(m.name || 'GoFair')} · ${new Date(m.ts).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</small></div>`); log.scrollTop = log.scrollHeight; };
+  SUPPORT.add = add;
+  socket.emit('support:open', {}, (r)=>{
+    if (!r || r.error){ log.innerHTML = `<p class="sub">${escapeHtml(r?.error || 'Could not connect')}</p>`; return; }
+    log.innerHTML = r.messages.length ? '' : `<p class="sub">Hi! How can we help? ${r.agentsOnline ? '🟢 Our team is online.' : 'Leave a message and we\'ll reply here.'}</p>`;
+    r.messages.forEach(add);
+  });
+  const send = ()=>{ const i = P.body.querySelector('#supIn'); const text = i.value.trim(); if (!text) return; i.value = ''; socket.emit('support:send', { text }, (r)=>{ if (r && r.error) toast(r.error); }); };
+  P.body.querySelector('#supSend').onclick = send;
+  P.body.querySelector('#supIn').addEventListener('keydown', e=>{ if (e.key === 'Enter') send(); });
+  const obs = new MutationObserver(()=>{ if (!document.body.contains(P.el)){ SUPPORT.open = false; obs.disconnect(); } }); obs.observe(document.body, { childList:true });
+}
+socket.on('support:message', (m)=>{
+  if (SUPPORT.open && SUPPORT.add) SUPPORT.add(m);
+  else if (m.who !== 'user'){ document.querySelector('#chatFab .dot').style.display = 'block'; if (m.who === 'agent') toast('💬 GoFair support replied — tap the chat button'); }
+});
+
 let selectedRatingStars = 0;
 document.querySelectorAll('#starRow .star').forEach(star=>{
   star.onclick = ()=>{
@@ -4601,7 +4762,7 @@ function renderDriverRequests(){
       ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
       <div>${r.womenOnly ? '<span class="req-badge wo">👩 Women-only request</span>' : ''}${r.riderPhotoVerified ? '<span class="req-badge ph">📸 Photo-verified customer</span>' : ''}</div>
       ${r.pickupNote ? `<div class="req-note">📝 ${escapeHtml(r.pickupNote)}</div>` : ''}
-      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}</div>
+      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}${prefBadges(r.prefs)}</div>
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>

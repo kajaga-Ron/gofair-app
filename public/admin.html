@@ -76,6 +76,7 @@
       <button data-section="selfies">Selfie checks</button>
       <button data-section="women">Women drivers</button>
       <button data-section="desk">🚨 Safety desk <span id="deskCount"></span></button>
+      <button data-section="support">💬 Support chat <span id="supCount"></span></button>
       <button data-section="insurance">Insurance</button>
       <button data-section="advances">Cash advances</button>
       <button data-section="scores">Driver scores</button>
@@ -129,6 +130,21 @@
       <p class="sub">Women providers who asked to receive requests from riders who want a woman driver. Check the registration selfie before confirming. Only confirmed providers see these requests.</p>
       <div id="womenList"></div>
       <div class="empty hidden" id="womenEmpty">No providers have asked yet.</div>
+    </div>
+
+    <div id="supportSection" class="hidden">
+      <h1>💬 Support chat</h1>
+      <p class="sub">Live messages from customers and drivers. New messages appear here and play a sound while this page is open. When nobody is on this page, people get an automatic "we'll reply soon" message.</p>
+      <div style="display:grid;grid-template-columns:minmax(200px,1fr) 2fr;gap:12px;">
+        <div id="convList"></div>
+        <div class="card" id="convView"><p class="sub">Choose a conversation.</p></div>
+      </div>
+      <h1 style="margin-top:24px;">⭐ GoFair Points (customer rewards)</h1>
+      <div class="card"><div class="fgrid">
+        <label style="display:flex;gap:6px;align-items:center;margin-top:18px;"><input id="ptOn" type="checkbox" style="width:auto;display:inline;margin:0;"> Rewards ON</label>
+        <label>Cashback % (100 points = this % of spend)<input id="ptPct" type="number" step="0.5"></label>
+      </div><div class="actions"><button class="btn-approve" id="ptSave">Save</button></div>
+      <p class="sub">Customers earn points on every trip (Silver ×1.5 at 20 trips a month, Gold ×2 at 40) and turn every 100 points into wallet money. GoFair pays this cashback.</p></div>
     </div>
 
     <div id="deskSection" class="hidden">
@@ -373,6 +389,8 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     document.getElementById('womenSection').classList.toggle('hidden', section!=='women');
     document.getElementById('scoresSection').classList.toggle('hidden', section!=='scores');
     document.getElementById('deskSection').classList.toggle('hidden', section!=='desk');
+    document.getElementById('supportSection').classList.toggle('hidden', section!=='support');
+    if (section === 'support') loadSupport();
     document.getElementById('insuranceSection').classList.toggle('hidden', section!=='insurance');
     document.getElementById('advancesSection').classList.toggle('hidden', section!=='advances');
     if (section === 'desk') loadDesk();
@@ -646,7 +664,7 @@ document.getElementById('ppSave').onclick = async ()=>{ await A('/api/admin/phon
 // live alerts over the socket
 try{
   const s = document.createElement('script'); s.src = '/socket.io/socket.io.js';
-  s.onload = ()=>{ const sk = io(); sk.on('connect', ()=> adminToken && sk.emit('admin:join', { token: adminToken })); sk.on('safety:alert', ()=>{ beep(); document.title = '🚨 NEW ALERT — GoFair admin'; loadDesk().catch(()=>{}); }); window.__adminSock = sk; };
+  s.onload = ()=>{ const sk = io(); sk.on('connect', ()=> adminToken && sk.emit('admin:join', { token: adminToken })); sk.on('safety:alert', ()=>{ beep(); document.title = '🚨 NEW ALERT — GoFair admin'; loadDesk().catch(()=>{}); }); sk.on('support:new', (m)=>{ beep(); document.title = '💬 New message — GoFair admin'; loadSupport(true).catch(()=>{}); }); window.__adminSock = sk; };
   document.head.appendChild(s);
 }catch(e){}
 setInterval(()=>{ if (adminToken) A('/api/admin/safety/alerts?status=open').then(d=>{ document.getElementById('deskCount').textContent = d.open ? `(${d.open})` : ''; }).catch(()=>{}); }, 30000);
@@ -700,6 +718,32 @@ document.getElementById('adSave').onclick = async ()=>{
   const r = await A('/api/admin/advances/config', { method:'POST', body: JSON.stringify({ enabled: document.getElementById('adOn').checked, lender: v('adLender'), feePct: v('adFee'), maxPctOfEarnings: v('adPct'), repayPctPerTrip: v('adRepay'), minTrips30d: v('adTrips'), minScore: v('adScore'), minDaysActive: v('adDays'), maxAmount }) });
   alert(r.ok ? 'Saved' : 'Could not save');
 };
+
+// ---- Support chat ----
+let curConv = null;
+async function loadSupport(quiet){
+  const d = await A('/api/admin/support');
+  const unread = (d.conversations || []).reduce((a,c)=> a + c.unread, 0);
+  document.getElementById('supCount').textContent = unread ? `(${unread})` : '';
+  document.getElementById('convList').innerHTML = (d.conversations || []).map(c=>`<div class="card" data-conv="${escapeHtml(c.convId)}" style="cursor:pointer;margin:0 0 8px;${c.convId===curConv?'outline:2px solid var(--amber);':''}">
+    <div class="name">${c.role === 'driver' ? '🚗' : '🙋'} ${escapeHtml(c.name || c.phone || c.convId)} ${c.unread ? `<span class="badge rejected">${c.unread}</span>` : ''}</div>
+    <div class="meta">${escapeHtml(c.phone || '')} · ${new Date(c.lastTs).toLocaleString()}</div><div class="meta">${escapeHtml((c.lastText || '').slice(0,70))}</div></div>`).join('') || '<p class="sub">No open conversations.</p>';
+  document.querySelectorAll('[data-conv]').forEach(el=> el.onclick = ()=>{ curConv = el.dataset.conv; openConv(); loadSupport(true); });
+  if (curConv && quiet) openConv();
+  const pt = await A('/api/admin/points'); document.getElementById('ptOn').checked = pt.enabled !== false; document.getElementById('ptPct').value = pt.cashbackPct;
+}
+async function openConv(){
+  const d = await A('/api/admin/support/' + encodeURIComponent(curConv));
+  const v = document.getElementById('convView');
+  v.innerHTML = `<div style="max-height:50vh;overflow-y:auto;" id="convLog">${(d.messages||[]).map(m=>`<div style="margin:6px 0;text-align:${m.who==='user'?'left':'right'};"><span style="display:inline-block;max-width:85%;padding:7px 10px;border-radius:12px;background:${m.who==='user'?'#fff;border:1px solid var(--line)':m.who==='bot'?'#EEE':'#1C1F26;color:#fff'};font-size:13.5px;">${escapeHtml(m.text)}</span><div class="meta">${escapeHtml(m.who==='user'?(m.name||'User'):m.who==='bot'?'Auto-reply':'GoFair')} · ${new Date(m.ts).toLocaleTimeString()}</div></div>`).join('')}</div>
+    <div style="display:flex;gap:6px;margin-top:8px;"><input id="replyIn" placeholder="Reply…" style="flex:1;padding:9px;border:1px solid var(--line);border-radius:8px;font-family:inherit;"><button class="btn-approve" id="replyGo">Send</button><button class="btn-reject" id="convClose">Close chat</button></div>`;
+  const lg = document.getElementById('convLog'); lg.scrollTop = lg.scrollHeight;
+  const send = async ()=>{ const t = document.getElementById('replyIn').value.trim(); if (!t) return; await A('/api/admin/support/' + encodeURIComponent(curConv), { method:'POST', body: JSON.stringify({ text: t }) }); openConv(); };
+  document.getElementById('replyGo').onclick = send;
+  document.getElementById('replyIn').addEventListener('keydown', e=>{ if (e.key === 'Enter') send(); });
+  document.getElementById('convClose').onclick = async ()=>{ await A('/api/admin/support/' + encodeURIComponent(curConv), { method:'POST', body: JSON.stringify({ status:'closed' }) }); curConv = null; v.innerHTML = '<p class="sub">Choose a conversation.</p>'; loadSupport(); };
+}
+document.getElementById('ptSave').onclick = async ()=>{ await A('/api/admin/points', { method:'POST', body: JSON.stringify({ enabled: document.getElementById('ptOn').checked, cashbackPct: document.getElementById('ptPct').value }) }); alert('Saved'); };
 
 async function loadReports(){
   const res = await fetch('/api/admin/support-reports?status=open', { headers:{Authorization:`Bearer ${adminToken}`} });
