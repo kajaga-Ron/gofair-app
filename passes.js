@@ -11,7 +11,8 @@ const newId = (p) => p + '_' + crypto.randomBytes(6).toString('hex');
 // Starting prices (local currency). Roughly a few trips' worth of commission.
 const DEFAULT_PRICES = {
   UG: { day: 5000, week: 30000 }, ZM: { day: 30, week: 180 }, MW: { day: 3000, week: 18000 }, BW: { day: 25, week: 150 },
-  ZW: { day: 2, week: 12 }, RW: { day: 1500, week: 9000 }, KE: { day: 150, week: 900 }, SS: { day: 3000, week: 18000 }
+  ZW: { day: 2, week: 12 }, RW: { day: 1500, week: 9000 }, KE: { day: 150, week: 900 }, SS: { day: 3000, week: 18000 },
+  TZ: { day: 5000, week: 30000 }, NG: { day: 2000, week: 12000 }, GH: { day: 20, week: 120 }, MZ: { day: 150, week: 900 }, NA: { day: 30, week: 180 }
 };
 const LENGTH = { day: 86400000, week: 7 * 86400000 };
 

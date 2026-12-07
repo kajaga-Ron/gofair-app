@@ -309,6 +309,28 @@
   .ic-tabs{display:flex;gap:6px;margin:6px 0 10px;}
   .ic-tabs button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:8px;font-weight:800;font-family:inherit;cursor:pointer;}
   .ic-tabs button.on{background:var(--asphalt);color:#fff;border-color:var(--asphalt);}
+  .where-bar{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;padding:14px 14px;border:none;border-radius:16px;background:#fff;box-shadow:0 4px 16px rgba(28,31,38,.12);font-family:inherit;cursor:pointer;text-align:left;}
+  .where-bar .wb-search{font-size:18px;}
+  .where-bar .wb-text{flex:1;font-size:18px;font-weight:800;color:var(--ink);}
+  .where-bar .wb-now{font-size:12.5px;font-weight:800;background:var(--paper);border-radius:999px;padding:6px 10px;color:var(--ink);}
+  .home-saved{display:flex;gap:8px;margin-top:10px;overflow-x:auto;}
+  .home-saved button{flex:none;display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;font-family:inherit;font-weight:700;font-size:13.5px;cursor:pointer;}
+  .home-saved button small{display:block;font-weight:500;color:var(--ink-soft);font-size:11.5px;max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .country-row.compact{margin-top:10px;}
+  .section-h{font-size:12px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin:16px 2px -4px;}
+  .cat-food{--tint:#FDEBD7;--ring:#C2410C;} .cat-shared{--tint:#E3F0FA;--ring:#1D5F8C;}
+  .menu-list{display:flex;flex-direction:column;background:#fff;border-radius:16px;border:1.5px solid var(--line);overflow:hidden;margin-top:10px;}
+  .menu-item{display:flex;align-items:center;gap:12px;padding:14px;border:none;border-bottom:1px solid var(--line);background:#fff;font-family:inherit;font-size:15px;cursor:pointer;text-align:left;color:var(--ink);}
+  .menu-item:last-child{border-bottom:none;}
+    .menu-item b{flex:1;font-weight:700;}
+  .menu-item i{font-style:normal;color:var(--ink-soft);font-size:20px;}
+  .acct-head{display:flex;gap:12px;align-items:center;margin-top:4px;}
+  .acct-avatar{width:54px;height:54px;border-radius:50%;background:var(--amber);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;color:var(--ink);}
+  .bottom-nav{position:sticky;bottom:calc(-18px - env(safe-area-inset-bottom));margin:14px -18px calc(-18px - env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom));z-index:5;}
+  .bottom-nav button{border:none;background:none;font-family:inherit;font-size:11.5px;font-weight:700;color:var(--ink-soft);display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 0;cursor:pointer;}
+  .bottom-nav button span{font-size:20px;}
+  .bottom-nav button.on{color:var(--ink);}
+  .bottom-nav button.on span{transform:scale(1.1);}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -391,33 +413,51 @@
 
     <div id="stepCategoryPicker">
       <div class="hello-row"><h2 id="helloTitle">What do you need?</h2></div>
-      <p class="sub" style="margin-bottom:0;" data-i18n="home.sub">Choose a service — then you name the price.</p>
-      <div class="country-row">
+      <button class="where-bar" id="whereBar" type="button">
+        <span class="wb-search">🔍</span><span class="wb-text" data-i18n="plan.title">Where to?</span>
+        <span class="wb-now" data-i18n="plan.now">🚀 Now</span>
+      </button>
+      <div class="home-saved hidden" id="homeSaved"></div>
+      <div class="country-row compact">
         <select id="riderCountry" aria-label="Country"></select>
         <button class="btn-gps" data-gps="map" type="button" data-i18n="home.useLocation">📍 Use my location</button>
       </div>
-      <div class="lang-row"><span>🗣️ <span data-i18n="lang.label">Language</span></span><select class="lang-select" aria-label="Language"></select></div>
-      <div class="lang-note hidden"></div>
-      <div class="promise-strip"><span class="ps-icon">🤝</span><div data-i18n="home.promise"><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
+      <div class="section-h" data-i18n="home.services">Services</div>
       <div class="category-grid" id="categoryGrid"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
-        <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:0;" data-i18n="home.myTrips">📜 My trips</button>
-        <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;" data-i18n="home.myBookings">📅 My bookings</button>
-      </div>
+      <div class="promise-strip"><span class="ps-icon">🤝</span><div data-i18n="home.promise"><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
       <div class="photo-card hidden" id="riderPhotoCard">
         <div style="font-size:26px;">📸</div>
         <div class="pc-txt"><b>Add your photo</b><br>Drivers can see you're a real, verified customer, so they accept faster.</div>
         <label class="btn btn-primary">Take photo<input type="file" accept="image/*" capture="user" id="riderPhotoInput" hidden></label>
       </div>
-      <button class="btn btn-primary" id="btnFood" style="margin-top:8px;">🍲 Order food from restaurants</button>
-      <button class="btn btn-outline" id="btnWallet" style="margin-top:8px;">👛 GoFair wallet & rewards</button>
-      <button class="btn btn-outline" id="btnIntercity" style="margin-top:8px;">🚐 Shared seats — city routes & intercity</button>
-      <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
-      <div class="app-row">
-        <button class="btn btn-outline btn-install" data-i18n="home.install">📲 Install GoFair app</button>
-        <button class="btn btn-outline" data-enablepush="rider" data-i18n="home.alerts">🔔 Booking alerts</button>
+      <div class="hidden" aria-hidden="true">
+        <button id="btnFood"></button><button id="btnIntercity"></button><button id="btnWallet"></button>
       </div>
-      <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> <span data-i18n="home.dataSaver">📶 Data saver (for weak or expensive internet)</span></label>
+    </div>
+
+    <div id="stepActivity" class="hidden">
+      <h2 data-i18n="nav.activity">Activity</h2>
+      <div class="menu-list">
+        <button class="menu-item" id="btnShowMyTrips"><b data-i18n="home.myTrips">My trips</b><i>›</i></button>
+        <button class="menu-item" id="btnShowMyBookings"><b data-i18n="home.myBookings">My bookings</b><i>›</i></button>
+        <button class="menu-item" data-act="food"><b data-i18n="act.food">My food orders</b><i>›</i></button>
+        <button class="menu-item" data-act="seats"><b data-i18n="act.seats">My shared seats</b><i>›</i></button>
+      </div>
+    </div>
+
+    <div id="stepAccount" class="hidden">
+      <div class="acct-head"><div class="acct-avatar" id="acctAvatar">🙂</div><div><b id="acctName">–</b><div class="sub" style="margin:0;" id="acctPhone"></div></div></div>
+      <div class="menu-list">
+        <button class="menu-item" data-acct="wallet"><b data-i18n="nav.wallet">👛 Wallet & rewards</b><i>›</i></button>
+        <button class="menu-item btn-trusted-contacts"><b data-i18n="home.trusted">Trusted contacts</b><i>›</i></button>
+        <button class="menu-item" data-acct="chat"><b data-i18n="acct.help">Help & support chat</b><i>›</i></button>
+        <button class="menu-item btn-install"><b data-i18n="home.install">Install GoFair app</b><i>›</i></button>
+        <button class="menu-item" data-enablepush="rider"><b data-i18n="home.alerts">Booking alerts</b><i>›</i></button>
+        <button class="menu-item" data-acct="drive"><b data-i18n="acct.drive">Earn with GoFair — become a driver or provider</b><i>›</i></button>
+      </div>
+      <div class="lang-row"><span>🗣️ <span data-i18n="lang.label">Language</span></span><select class="lang-select" aria-label="Language"></select></div>
+      <div class="lang-note hidden"></div>
+      <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:12px;"><input type="checkbox" class="data-saver-toggle"> <span data-i18n="home.dataSaver">📶 Data saver (for weak or expensive internet)</span></label>
     </div>
 
     <div id="stepBookings" class="hidden">
@@ -928,7 +968,7 @@ const I18N = window.GOFAIR_I18N || { en: {} };
 let LANG = (()=>{
   try{ const s = localStorage.getItem('gofair_lang'); if (s && I18N[s]) return s; }catch(e){}
   const nav = (navigator.language || 'en').slice(0,2).toLowerCase();
-  return I18N[nav] && ['fr','sw','rw'].includes(nav) ? nav : 'en';
+  return I18N[nav] && ['fr','sw','rw','pt'].includes(nav) ? nav : 'en';
 })();
 function trl(lang, key, vars){
   const d = I18N[lang] || {};
@@ -1077,7 +1117,7 @@ function applyCountry(match){
 // the source of truth instead, since a rider can be arranging a trip for
 // somewhere they aren't physically standing.
 // Without GPS: last country the person used, else the phone's time zone.
-const TZ_COUNTRY = { 'Africa/Kampala':'UG', 'Africa/Lusaka':'ZM', 'Africa/Blantyre':'MW', 'Africa/Gaborone':'BW', 'Africa/Harare':'ZW', 'Africa/Kigali':'RW', 'Africa/Nairobi':'KE', 'Africa/Juba':'SS' };
+const TZ_COUNTRY = { 'Africa/Kampala':'UG', 'Africa/Lusaka':'ZM', 'Africa/Blantyre':'MW', 'Africa/Gaborone':'BW', 'Africa/Harare':'ZW', 'Africa/Kigali':'RW', 'Africa/Nairobi':'KE', 'Africa/Juba':'SS', 'Africa/Dar_es_Salaam':'TZ', 'Africa/Lagos':'NG', 'Africa/Accra':'GH', 'Africa/Maputo':'MZ', 'Africa/Windhoek':'NA' };
 async function fallbackCountry(){
   let code = null;
   try{ code = localStorage.getItem('gofair_country'); }catch(e){}
@@ -1256,7 +1296,17 @@ function wireSearch(inputId, listId, onPick){
 }
 
 /* ---------------- Rider flow ---------------- */
-function showStep(id){ ['stepCategoryPicker','stepMyTrips','stepBookings','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id)); }
+function showStep(id){
+  ['stepCategoryPicker','stepActivity','stepAccount','stepMyTrips','stepBookings','stepMarketBrowse','stepPlan','stepSearching','stepBids','stepTrip','stepDone'].forEach(s=>document.getElementById(s).classList.toggle('hidden', s!==id));
+  const nav = document.getElementById('bottomNav');
+  if (nav){
+    const tab = { stepCategoryPicker:'home', stepActivity:'activity', stepMyTrips:'activity', stepBookings:'activity', stepAccount:'account' }[id];
+    nav.classList.toggle('hidden', !tab);
+    nav.querySelectorAll('[data-nav]').forEach(b=> b.classList.toggle('on', b.dataset.nav === tab));
+  }
+  if (id === 'stepCategoryPicker') renderHomeSaved();
+  if (id === 'stepAccount') fillAccount();
+}
 
 document.getElementById('btnShowMyTrips').onclick = async ()=>{
   showStep('stepMyTrips');
@@ -1306,6 +1356,12 @@ function renderCategoryGrid(){
   grid.querySelectorAll('.category-card').forEach(btn=>{
     btn.onclick = ()=> selectCategory(btn.dataset.cat);
   });
+  // Extra services that open their own screens.
+  grid.insertAdjacentHTML('beforeend', `
+    <button class="category-card cat-food" data-extra="food"><span class="cat-icon">🍲</span><span><span class="cat-label">${tx('cat.food')}</span><span class="cat-hint">${tx('hint.food')}</span></span></button>
+    <button class="category-card cat-shared" data-extra="shared"><span class="cat-icon">🚐</span><span><span class="cat-label">${tx('cat.shared')}</span><span class="cat-hint">${tx('hint.shared')}</span></span></button>`);
+  grid.querySelector('[data-extra="food"]').onclick = ()=> openFoodPlaces();
+  grid.querySelector('[data-extra="shared"]').onclick = ()=> openIntercitySearch();
 }
 document.getElementById('btnBackToCategories').onclick = ()=> showStep('stepCategoryPicker');
 document.getElementById('btnBackToCategoriesFromMarket').onclick = ()=> showStep('stepCategoryPicker');
@@ -3001,7 +3057,7 @@ function showReceipt(rc, viewer, { speakIt = false } = {}){
   document.body.appendChild(m);
   if (speakIt){
     const cur = rc.currency || currentCurrency;
-    const amount = `${fmtUGX(rc.toPay != null ? rc.toPay : rc.total)} ${cur === 'UGX' ? 'Uganda shillings' : cur === 'KES' ? 'Kenya shillings' : cur === 'ZMW' ? 'kwacha' : cur === 'MWK' ? 'kwacha' : cur === 'RWF' ? 'Rwanda francs' : cur === 'BWP' ? 'pula' : cur === 'USD' ? 'dollars' : cur === 'SSP' ? 'South Sudanese pounds' : cur}`;
+    const amount = `${fmtUGX(rc.toPay != null ? rc.toPay : rc.total)} ${cur === 'UGX' ? 'Uganda shillings' : cur === 'KES' ? 'Kenya shillings' : cur === 'ZMW' ? 'kwacha' : cur === 'MWK' ? 'kwacha' : cur === 'RWF' ? 'Rwanda francs' : cur === 'BWP' ? 'pula' : cur === 'USD' ? 'dollars' : cur === 'SSP' ? 'South Sudanese pounds' : cur === 'TZS' ? 'Tanzania shillings' : cur === 'NGN' ? 'naira' : cur === 'GHS' ? 'cedis' : cur === 'MZN' ? 'meticais' : cur === 'NAD' ? 'Namibia dollars' : cur}`;
     const paidInApp = rc.paymentMethod && rc.paymentMethod !== 'cash';
     if (rc.paymentMethod === 'business'){ speak(viewer === 'rider' ? `Trip complete. This ride is charged to ${rc.businessName || 'your organisation'}. Nothing to pay.` : `Trip complete. Business ride for ${rc.businessName || 'an organisation'}. Do not collect money; the fare is in your wallet.`, { interrupt:true }); return; }
     const methodWord = (lang)=> rc.paymentMethod === 'card' ? trl(lang, 'pay.card') : payMethodName(rc.paymentMethod);
@@ -3435,7 +3491,7 @@ document.getElementById('forSomeoneElse').addEventListener('change', (e)=>{
 
 // =================== Tips and lost items (customer) ===================
 function tipOptions(total, currency){
-  const step = { UGX:500, KES:10, RWF:100, MWK:50, SSP:500, ZMW:1, BWP:1, USD:0.5 }[currency] || 1;
+  const step = { UGX:500, KES:10, RWF:100, MWK:50, SSP:500, ZMW:1, BWP:1, USD:0.5, TZS:500, NGN:100, GHS:1, MZN:10, NAD:1 }[currency] || 1;
   return [0.05, 0.1, 0.15].map(p=> Math.max(step, Math.round(total * p / step) * step));
 }
 function tipBlockHtml(rc){
@@ -4510,6 +4566,56 @@ async function loadPass(){
     });
   }catch(e){}
 }
+
+// =================== Home: where-to bar, saved places, bottom tabs ===================
+document.getElementById('whereBar').onclick = ()=>{
+  selectCategory('ride');
+  setTimeout(()=>{ const d = document.getElementById('dropInput'); if (d) d.focus(); }, 250);
+  if (!pickup && 'geolocation' in navigator) setTimeout(()=> useMyLocation({ setPickup:true }), 300);
+};
+function renderHomeSaved(){
+  const row = document.getElementById('homeSaved'); if (!row) return;
+  const p = savedPlaces();
+  const items = [['home','🏠','Home'],['work','💼','Work']].filter(([k])=> p[k]);
+  row.innerHTML = items.map(([k,ic,l])=> `<button data-hs="${k}"><span style="font-size:18px;">${ic}</span><span>${l}<small>${escapeHtml(p[k].name || '')}</small></span></button>`).join('');
+  row.classList.toggle('hidden', !items.length);
+  row.querySelectorAll('[data-hs]').forEach(b=> b.onclick = ()=>{
+    const place = p[b.dataset.hs];
+    selectCategory('ride');
+    setTimeout(()=>{ setDrop(place.latlng, place.name); if (!pickup) useMyLocation({ setPickup:true }); }, 300);
+  });
+}
+function fillAccount(){
+  const n = myName || 'GoFair customer';
+  document.getElementById('acctName').textContent = n;
+  document.getElementById('acctPhone').textContent = /^guest/.test(myPhone || '') ? '' : prettyPhone(myPhone);
+  document.getElementById('acctAvatar').textContent = initials(n) || '🙂';
+}
+try{ renderHomeSaved(); }catch(e){}
+(function addBottomNav(){
+  const sheet = document.getElementById('riderSheet');
+  const nav = document.createElement('div');
+  nav.className = 'bottom-nav'; nav.id = 'bottomNav';
+  nav.innerHTML = `<button data-nav="home" class="on"><span>🏠</span><b data-i18n="nav.home">${tx('nav.home')}</b></button>
+    <button data-nav="activity"><span>🧾</span><b data-i18n="nav.activity">${tx('nav.activity')}</b></button>
+    <button data-nav="wallet"><span>👛</span><b data-i18n="nav.walletShort">${tx('nav.walletShort')}</b></button>
+    <button data-nav="account"><span>👤</span><b data-i18n="nav.account">${tx('nav.account')}</b></button>`;
+  sheet.appendChild(nav);
+  nav.querySelectorAll('[data-nav]').forEach(b=> b.onclick = ()=>{
+    const t = b.dataset.nav;
+    if (t === 'home') showStep('stepCategoryPicker');
+    else if (t === 'activity') showStep('stepActivity');
+    else if (t === 'account') showStep('stepAccount');
+    else if (t === 'wallet') openWallet();
+  });
+})();
+document.querySelector('[data-act="food"]').onclick = ()=> openMyFoodOrders();
+document.querySelector('[data-act="seats"]').onclick = ()=> openIntercityBookings();
+document.querySelector('[data-acct="wallet"]').onclick = ()=> openWallet();
+document.querySelector('[data-acct="chat"]').onclick = ()=> openSupportChat();
+document.querySelector('[data-acct="drive"]').onclick = ()=> document.getElementById('btnDriverMode').click();
+document.getElementById('btnBackFromMyTrips') && (document.getElementById('btnBackFromMyTrips').onclick = ()=> showStep('stepActivity'));
+document.getElementById('btnBackFromBookings') && (document.getElementById('btnBackFromBookings').onclick = ()=> showStep('stepActivity'));
 
 let selectedRatingStars = 0;
 document.querySelectorAll('#starRow .star').forEach(star=>{

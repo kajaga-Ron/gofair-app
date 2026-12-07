@@ -238,6 +238,116 @@ const COUNTRIES = {
       large_truck: { base: 60000, perKm: 16000 }
     },
     wasteRates: { collectionFee: 15000, recyclingPerKg: 500 } // placeholder — not researched against real South Sudan waste-management pricing
+  },
+  TZ: {
+    // Added Dec 2026. LATRA sets ride-hailing guide fares (2026: first km TZS 4,000-5,000, then 1,100-1,300/km); car rates sit inside that range. LATRA also caps commission (GoFair's 7% is well under).
+    name: 'Tanzania',
+    currency: 'TZS',
+    flag: '🇹🇿',
+    dialPrefix: '255',
+    timezone: 'Africa/Dar_es_Salaam',
+    fareRoundingStep: 500,
+    documentLabels: { national_id: 'NIDA National ID', driving_license: 'Driving Licence' },
+    minWalletBalance: 10000,
+    mapCenter: [-6.7924, 39.2083], // Dar es Salaam
+    emergencyNumber: '112', // police / ambulance / fire
+    mobileMoney: ['airtel'], // Airtel Money via the Airtel Africa API. Vodacom M-Pesa Tanzania uses a different API from Kenya's M-Pesa — not integrated yet; Tigo Pesa/Mixx not integrated
+    rates: {
+      motorcycle: { base: 1500, perKm: 500 }, // boda/bajaji — estimate, about 40% of the car rate
+      car: { base: 4000, perKm: 1200 },
+      pickup_truck: { base: 6000, perKm: 1800 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 10000, perKm: 3000 },
+      large_truck: { base: 16000, perKm: 4800 }
+    },
+    wasteRates: { collectionFee: 5000, recyclingPerKg: 200 } // placeholder — not researched against real local waste-management pricing
+  },
+  NG: {
+    // Added Dec 2026. Bolt Abuja 2024: start NGN 884 + NGN 152/km; fuel up ~60% in 2026, so car rates set a little higher (8 km ≈ NGN 3,000, in line with app estimates).
+    name: 'Nigeria',
+    currency: 'NGN',
+    flag: '🇳🇬',
+    dialPrefix: '234',
+    timezone: 'Africa/Lagos',
+    fareRoundingStep: 100,
+    documentLabels: { national_id: 'NIN slip / National ID', driving_license: "Driver's Licence" },
+    minWalletBalance: 2000,
+    mapCenter: [6.5244, 3.3792], // Lagos
+    emergencyNumber: '112', // national emergency line
+    mobileMoney: ['airtel'], // Airtel SmartCash via the Airtel Africa API; MTN MoMo PSB / OPay / PalmPay not integrated — card (Flutterwave) works
+    rates: {
+      motorcycle: { base: 500, perKm: 120 }, // okada are banned in many Lagos LGAs — check local rules before enabling bodas in a city
+      car: { base: 1000, perKm: 250 },
+      pickup_truck: { base: 1500, perKm: 375 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 2500, perKm: 625 },
+      large_truck: { base: 4000, perKm: 1000 }
+    },
+    wasteRates: { collectionFee: 2000, recyclingPerKg: 50 } // placeholder — not researched against real local waste-management pricing
+  },
+  GH: {
+    // Added Dec 2026. Uber Accra 2026 examples: Accra Mall to Osu about GHS 24; car rates give ≈ GHS 25 for 6.5 km.
+    name: 'Ghana',
+    currency: 'GHS',
+    flag: '🇬🇭',
+    dialPrefix: '233',
+    timezone: 'Africa/Accra',
+    fareRoundingStep: 1,
+    documentLabels: { national_id: 'Ghana Card', driving_license: "Driver's Licence" },
+    minWalletBalance: 50,
+    mapCenter: [5.6037, -0.1870], // Accra
+    emergencyNumber: '112', // national emergency line
+    mobileMoney: ['momo'], // MTN MoMo Ghana via the MoMo API; Telecel Cash / AT Money not integrated
+    rates: {
+      motorcycle: { base: 3, perKm: 1.5 }, // okada are common but their legal status varies — confirm before launch
+      car: { base: 6, perKm: 3 },
+      pickup_truck: { base: 9, perKm: 4.5 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 15, perKm: 7.5 },
+      large_truck: { base: 24, perKm: 12 }
+    },
+    wasteRates: { collectionFee: 30, recyclingPerKg: 1 } // placeholder — not researched against real local waste-management pricing
+  },
+  MZ: {
+    // Added Dec 2026. Yango Maputo rides start from 60 MT; metered taxis are 100 MT/km, apps are much cheaper. 8 km ≈ 380 MT by car.
+    name: 'Mozambique',
+    currency: 'MZN',
+    flag: '🇲🇿',
+    dialPrefix: '258',
+    timezone: 'Africa/Maputo',
+    fareRoundingStep: 10,
+    documentLabels: { national_id: 'Bilhete de Identidade (BI)', driving_license: 'Carta de Condução' },
+    minWalletBalance: 500,
+    mapCenter: [-25.9692, 32.5732], // Maputo
+    emergencyNumber: '119', // police (ambulance 117)
+    mobileMoney: [], // Vodacom M-Pesa Mozambique and e-Mola not integrated yet — card + manual top-up only
+    rates: {
+      motorcycle: { base: 30, perKm: 15 }, // txopela/mototaxi — estimate
+      car: { base: 60, perKm: 40 },
+      pickup_truck: { base: 90, perKm: 60 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 150, perKm: 100 },
+      large_truck: { base: 240, perKm: 160 }
+    },
+    wasteRates: { collectionFee: 150, recyclingPerKg: 5 } // placeholder — not researched against real local waste-management pricing
+  },
+  NA: {
+    // Added Dec 2026. Windhoek shared taxis are N$15 a seat (May 2026); private taxi about N$13/km. Car rates give ≈ N$65 for 5 km.
+    name: 'Namibia',
+    currency: 'NAD',
+    flag: '🇳🇦',
+    dialPrefix: '264',
+    timezone: 'Africa/Windhoek',
+    fareRoundingStep: 1,
+    documentLabels: { national_id: 'Namibian ID Card', driving_license: "Driver's Licence" },
+    minWalletBalance: 50,
+    mapCenter: [-22.5609, 17.0658], // Windhoek
+    emergencyNumber: '10111', // police (112 from mobiles)
+    mobileMoney: [], // MTC Maris / bank wallets not integrated yet — card + manual top-up only
+    rates: {
+      motorcycle: { base: 8, perKm: 4 }, // motorcycle taxis are rare in Namibia — confirm demand
+      car: { base: 15, perKm: 10 },
+      pickup_truck: { base: 22.5, perKm: 15 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 37.5, perKm: 25 },
+      large_truck: { base: 60, perKm: 40 }
+    },
+    wasteRates: { collectionFee: 40, recyclingPerKg: 2 } // placeholder — not researched against real local waste-management pricing
   }
 };
 
@@ -245,7 +355,7 @@ const DEFAULT_COUNTRY = 'UG';
 // Only countries actually ready to operate — others exist in COUNTRIES
 // above so their config is ready, but won't show as a choice in the app
 // until you're actually ready to launch there.
-const ACTIVE_COUNTRIES = ['UG', 'ZM', 'MW', 'BW', 'ZW', 'RW', 'KE', 'SS'];
+const ACTIVE_COUNTRIES = ['UG', 'ZM', 'MW', 'BW', 'ZW', 'RW', 'KE', 'SS', 'TZ', 'NG', 'GH', 'MZ', 'NA'];
 
 function isValidCountry(code) {
   return Object.prototype.hasOwnProperty.call(COUNTRIES, code);

@@ -25,7 +25,7 @@ function register(app, deps) {
 
   const countryFromPhone = (phone) => {
     const p = String(phone || '').replace(/\D/g, '');
-    const map = { '256': 'UG', '260': 'ZM', '265': 'MW', '267': 'BW', '263': 'ZW', '250': 'RW', '254': 'KE', '211': 'SS' };
+    const map = { '256': 'UG', '260': 'ZM', '265': 'MW', '267': 'BW', '263': 'ZW', '250': 'RW', '254': 'KE', '211': 'SS', '255': 'TZ', '234': 'NG', '233': 'GH', '258': 'MZ', '264': 'NA' };
     for (const [code, c] of Object.entries(map)) if (p.startsWith(code)) return c;
     return config.DEFAULT_COUNTRY;
   };

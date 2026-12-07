@@ -164,7 +164,7 @@ async function splitsFor(threadId, requesterPhone) {
 
 // ---------------- Points ----------------
 // Points are earned per this much money spent; 100 points = cashbackPct % of what earned them.
-const POINT_UNIT = { UGX: 1000, ZMW: 5, MWK: 500, BWP: 5, USD: 0.25, RWF: 300, KES: 30, SSP: 300 };
+const POINT_UNIT = { UGX: 1000, ZMW: 5, MWK: 500, BWP: 5, USD: 0.25, RWF: 300, KES: 30, SSP: 300, TZS: 1000, NGN: 500, GHS: 5, MZN: 25, NAD: 5 };
 const TIERS = [{ name: 'Gold', trips: 40, bonus: 2 }, { name: 'Silver', trips: 20, bonus: 1.5 }, { name: 'Bronze', trips: 0, bonus: 1 }];
 async function pointsConfig() { return { enabled: true, cashbackPct: 3, ...((await settings.getSetting('pointsConfig')) || {}) }; }
 async function savePointsConfig(b) {

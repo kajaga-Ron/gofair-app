@@ -579,7 +579,7 @@ async function loadWomen(){
   });
 }
 
-const COUNTRIES = [['UG','Uganda'],['ZM','Zambia'],['MW','Malawi'],['BW','Botswana'],['ZW','Zimbabwe'],['RW','Rwanda'],['KE','Kenya'],['SS','South Sudan']];
+const COUNTRIES = [['UG','Uganda'],['ZM','Zambia'],['MW','Malawi'],['BW','Botswana'],['ZW','Zimbabwe'],['RW','Rwanda'],['KE','Kenya'],['SS','South Sudan'],['TZ','Tanzania'],['NG','Nigeria'],['GH','Ghana'],['MZ','Mozambique'],['NA','Namibia']];
 document.getElementById('pcCountry').insertAdjacentHTML('beforeend', COUNTRIES.map(([c,n])=>`<option value="${c}">${n}</option>`).join(''));
 document.getElementById('bzCountry').innerHTML = COUNTRIES.map(([c,n])=>`<option value="${c}">${n}</option>`).join('');
 const A = (url, opts={})=> fetch(url, { ...opts, headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`, ...(opts.headers||{}) } }).then(r=>r.json());

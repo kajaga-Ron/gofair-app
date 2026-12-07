@@ -66,7 +66,7 @@ async function deleteOldRecordings(days = 30) {
 
 const REFERRAL_TRIPS_NEEDED = Number(process.env.REFERRAL_TRIPS_NEEDED || 5);
 // Bonus paid into the referring driver's wallet, in each country's currency.
-const REFERRAL_BONUS = { UG: 10000, ZM: 50, MW: 5000, BW: 40, ZW: 3, RW: 3000, KE: 300, SS: 15000 };
+const REFERRAL_BONUS = { UG: 10000, ZM: 50, MW: 5000, BW: 40, ZW: 3, RW: 3000, KE: 300, SS: 15000, TZ: 10000, NG: 3000, GH: 50, MZ: 300, NA: 50 };
 
 function referralBonusFor(country) {
   const envKey = `REFERRAL_BONUS_${country}`;
