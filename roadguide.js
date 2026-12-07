@@ -20,7 +20,14 @@
  *   ROAD_GUIDE_CACHE_HOURS  default 24
  */
 
-const OVERPASS_URL = process.env.OVERPASS_URL || 'https://overpass-api.de/api/interpreter';
+// Several public Overpass servers — if one is busy or refuses, try the next.
+const OVERPASS_URLS = (process.env.OVERPASS_URL ? [process.env.OVERPASS_URL] : [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+]);
+let lastMapError = null;
 const CACHE_HOURS = Number(process.env.ROAD_GUIDE_CACHE_HOURS) || 24;
 const TILE = 0.02;            // ~2.2 km tiles
 const RADIUS_M = 3000;        // fetch radius around a tile's centre — covers the tile plus ~1.4 km look-ahead
@@ -92,16 +99,36 @@ function toPoint(el) {
   };
 }
 
+async function queryOverpass(query) {
+  const errors = [];
+  for (const url of OVERPASS_URLS) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'User-Agent': 'GoFair-RoadGuide/1.0 (+https://gofair-app.onrender.com)',
+          'Accept': 'application/json'
+        },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!res.ok) { errors.push(`${new URL(url).host} ${res.status}`); continue; }
+      const data = await res.json();
+      if (data.remark && /error|timed out/i.test(data.remark) && !(data.elements || []).length) { errors.push(`${new URL(url).host}: ${data.remark.slice(0, 80)}`); continue; }
+      lastMapError = null;
+      return data;
+    } catch (e) {
+      errors.push(`${new URL(url).host}: ${e.name === 'TimeoutError' ? 'timeout' : e.message}`);
+    }
+  }
+  lastMapError = { at: new Date().toISOString(), errors };
+  throw new Error(errors.join('; '));
+}
+
 async function fetchTile(key) {
   const centre = tileCentre(key);
-  const res = await fetch(OVERPASS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'GoFair-RoadGuide/1.0' },
-    body: 'data=' + encodeURIComponent(buildQuery(centre)),
-    signal: AbortSignal.timeout(30000)
-  });
-  if (!res.ok) throw new Error(`Overpass ${res.status}`);
-  const data = await res.json();
+  const data = await queryOverpass(buildQuery(centre));
   const seen = new Set();
   const points = [];
   for (const el of data.elements || []) {
@@ -157,7 +184,7 @@ function register(app, { requireDriver }) {
     }
     const key = tileKey(lat, lng);
     const points = await pointsForTile(key);
-    res.json({ tile: key, points, live: liveReportsNear(lat, lng, RADIUS_M) });
+    res.json({ tile: key, points, live: liveReportsNear(lat, lng, RADIUS_M), mapStatus: lastMapError ? { ok: false, ...lastMapError } : { ok: true } });
   });
 
   // A driver reports traffic police / an accident / a hazard where they are now.
