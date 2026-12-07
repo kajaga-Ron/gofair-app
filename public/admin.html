@@ -75,6 +75,9 @@
       <button data-section="reports">Safety reports</button>
       <button data-section="selfies">Selfie checks</button>
       <button data-section="women">Women drivers</button>
+      <button data-section="desk">🚨 Safety desk <span id="deskCount"></span></button>
+      <button data-section="insurance">Insurance</button>
+      <button data-section="advances">Cash advances</button>
       <button data-section="scores">Driver scores</button>
       <button data-section="promos">Promo codes</button>
       <button data-section="biz">Business accounts</button>
@@ -126,6 +129,66 @@
       <p class="sub">Women providers who asked to receive requests from riders who want a woman driver. Check the registration selfie before confirming. Only confirmed providers see these requests.</p>
       <div id="womenList"></div>
       <div class="empty hidden" id="womenEmpty">No providers have asked yet.</div>
+    </div>
+
+    <div id="deskSection" class="hidden">
+      <h1>🚨 Safety desk</h1>
+      <p class="sub">Live alerts: SOS, "I need help", possible crashes, rides stopped with the rider unreachable. New alerts appear here and play a sound while this page is open. Each alert is also sent to the responders below.</p>
+      <div class="tabs" id="deskTabs"><button data-ds="open" class="active">Open</button><button data-ds="resolved">Resolved</button><button data-ds="all">All</button></div>
+      <div id="alertList"></div>
+      <h1 style="margin-top:24px;">Emergency responders</h1>
+      <p class="sub">Partners who receive alerts in each country: a security or ambulance company, a police control room, your own on-call team. They get an SMS with the location and live-trip link, and their system can also receive it automatically (webhook).</p>
+      <div class="card"><div class="fgrid">
+        <label>Country<select id="rsCountry"></select></label>
+        <label>Name<input id="rsName" placeholder="e.g. Kampala Rapid Response"></label>
+        <label>SMS numbers (comma-separated)<input id="rsPhones" placeholder="+256700000000"></label>
+        <label>Webhook (optional)<input id="rsHook" placeholder="https://…"></label>
+        <label>Alert types<input id="rsKinds" value="sos,help,crash"></label>
+      </div><div class="actions"><button class="btn-approve" id="rsSave">Add responder</button></div></div>
+      <div id="responderList"></div>
+      <h1 style="margin-top:24px;">Phone numbers</h1>
+      <p class="sub">Who sees phone numbers. In-app calls always work.</p>
+      <div class="card"><div class="fgrid"><label>Show numbers<select id="ppMode">
+        <option value="show">Always (during the trip and in receipts/history)</option>
+        <option value="during_trip">Only during the trip</option>
+        <option value="hidden">Never — calls only through the app</option></select></label></div>
+        <div class="actions"><button class="btn-approve" id="ppSave">Save</button></div></div>
+    </div>
+
+    <div id="insuranceSection" class="hidden">
+      <h1>Trip insurance</h1>
+      <p class="sub">Turn cover on for a country once GoFair has a group policy with an insurer there. Covered trips show the insurer on the trip screen and receipt; the premium for every covered trip is recorded and the monthly list can be downloaded for the insurer.</p>
+      <div class="card"><div class="fgrid">
+        <label>Country<select id="inCountry"></select></label>
+        <label>Insurer<input id="inInsurer"></label>
+        <label>Policy number<input id="inPolicy"></label>
+        <label>What is covered<input id="inCover" placeholder="e.g. Passenger accident cover up to UGX 10m"></label>
+        <label>Premium type<select id="inKind"><option value="fixed">Fixed per trip</option><option value="percent">% of fare</option></select></label>
+        <label>Premium value<input id="inValue" type="number"></label>
+        <label>Claims phone<input id="inPhone"></label>
+        <label>Claims email<input id="inEmail"></label>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:18px;"><input id="inActive" type="checkbox" style="width:auto;display:inline;margin:0;"> Cover is ON</label>
+      </div><div class="actions"><button class="btn-approve" id="inSave">Save</button> <a class="btn-approve" id="inCsv" style="text-decoration:none;padding:8px 12px;border-radius:8px;" href="#">⬇ This month's insured trips (CSV)</a></div></div>
+      <div id="insList"></div>
+      <h1 style="margin-top:24px;">Claims</h1>
+      <div id="claimList"></div>
+    </div>
+
+    <div id="advancesSection" class="hidden">
+      <h1>Driver cash advances</h1>
+      <p class="sub"><b>Lending is regulated.</b> Turn this on only once GoFair, or the licensed lender named below, may lend in that country (in Uganda, for example, a money-lender licence under the Tier 4 Microfinance Institutions and Money Lenders Act). Advances are repaid automatically from each trip.</p>
+      <div class="card"><div class="fgrid">
+        <label style="display:flex;gap:6px;align-items:center;margin-top:18px;"><input id="adOn" type="checkbox" style="width:auto;display:inline;margin:0;"> Advances ON</label>
+        <label>Lender name<input id="adLender"></label>
+        <label>Fee %<input id="adFee" type="number"></label>
+        <label>Max % of last 30 days' fares<input id="adPct" type="number"></label>
+        <label>Repay % of each trip<input id="adRepay" type="number"></label>
+        <label>Min trips in 30 days<input id="adTrips" type="number"></label>
+        <label>Min safety score<input id="adScore" type="number"></label>
+        <label>Min days with GoFair<input id="adDays" type="number"></label>
+        <label>Max amount per country (e.g. UG:300000, ZM:1500)<input id="adMax"></label>
+      </div><div class="actions"><button class="btn-approve" id="adSave">Save settings</button></div></div>
+      <div id="advList"></div>
     </div>
 
     <div id="scoresSection" class="hidden">
@@ -309,6 +372,12 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     document.getElementById('selfiesSection').classList.toggle('hidden', section!=='selfies');
     document.getElementById('womenSection').classList.toggle('hidden', section!=='women');
     document.getElementById('scoresSection').classList.toggle('hidden', section!=='scores');
+    document.getElementById('deskSection').classList.toggle('hidden', section!=='desk');
+    document.getElementById('insuranceSection').classList.toggle('hidden', section!=='insurance');
+    document.getElementById('advancesSection').classList.toggle('hidden', section!=='advances');
+    if (section === 'desk') loadDesk();
+    if (section === 'insurance') loadInsurance();
+    if (section === 'advances') loadAdvances();
     document.getElementById('promosSection').classList.toggle('hidden', section!=='promos');
     document.getElementById('bizSection').classList.toggle('hidden', section!=='biz');
     if (section === 'scores') loadScores();
@@ -542,6 +611,94 @@ document.getElementById('bzCreate').onclick = async ()=>{
   if (r.error) return alert(r.error);
   document.getElementById('bzCodeOut').innerHTML = `<div class="codebox">Account created.<br>Account ID: <b>${escapeHtml(r.id)}</b><br>Access code: <b>${escapeHtml(r.code)}</b><br>Give both to the manager — they sign in at <b>${location.origin}/business.html</b>. The code won't be shown again.</div>`;
   loadBiz();
+};
+
+['rsCountry','inCountry'].forEach(id=> document.getElementById(id).innerHTML = COUNTRIES.map(([c,n])=>`<option value="${c}">${n}</option>`).join(''));
+// ---- Safety desk ----
+let deskStatus = 'open';
+document.querySelectorAll('#deskTabs button').forEach(b=> b.onclick = ()=>{ document.querySelectorAll('#deskTabs button').forEach(x=>x.classList.remove('active')); b.classList.add('active'); deskStatus = b.dataset.ds; loadDesk(); });
+function beep(){ try{ const c = new (window.AudioContext||window.webkitAudioContext)(); [0,0.35,0.7].forEach(t=>{ const o=c.createOscillator(), g=c.createGain(); o.frequency.value=880; o.connect(g); g.connect(c.destination); g.gain.setValueAtTime(0.25,c.currentTime+t); o.start(c.currentTime+t); o.stop(c.currentTime+t+0.2); }); }catch(e){} }
+async function loadDesk(){
+  const d = await A('/api/admin/safety/alerts?status=' + deskStatus);
+  document.getElementById('deskCount').textContent = d.open ? `(${d.open})` : '';
+  document.getElementById('alertList').innerHTML = (d.alerts || []).map(a=>`<div class="card" style="border-left:5px solid ${a.status==='open'?'#B42318':a.status==='acknowledged'?'#D97706':'#2F7A5E'}">
+    <div class="card-top"><div><div class="name">${a.kind==='sos'?'🚨':a.kind==='crash'?'💥':'⚠️'} ${escapeHtml(a.label)} · ${escapeHtml(a.country || '')}</div>
+    <div class="meta">${new Date(a.createdAt).toLocaleString()} · trip ${escapeHtml(a.threadId || '')}</div></div><span class="badge ${a.status==='resolved'?'approved':a.status==='acknowledged'?'pending':'rejected'}">${a.status}</span></div>
+    <div class="meta">Rider: <b>${escapeHtml(a.riderName || '')}</b> ${a.riderPhone ? `<a href="tel:${escapeHtml(a.riderPhone)}">${escapeHtml(a.riderPhone)}</a>` : ''}<br>Driver: <b>${escapeHtml(a.driverName || '')}</b> ${a.driverPhone ? `<a href="tel:${escapeHtml(a.driverPhone)}">${escapeHtml(a.driverPhone)}</a>` : ''} ${escapeHtml(a.vehicle || '')}</div>
+    <div class="meta">${a.lat != null ? `<a target="_blank" href="https://maps.google.com/?q=${a.lat},${a.lng}">📍 Location</a> · ` : ''}${a.trackUrl ? `<a target="_blank" href="${escapeHtml(a.trackUrl)}">Live trip</a> · ` : ''}Alerted: ${escapeHtml(a.notified || 'nobody else (no responders set up)')}</div>
+    ${a.handledNote ? `<div class="review-note">Note: ${escapeHtml(a.handledNote)}</div>` : ''}
+    ${a.status !== 'resolved' ? `<div class="actions">${a.status==='open'?`<button class="btn-approve" data-al="${a.id}|acknowledged">I'm handling it</button>`:''}<button class="btn-approve" data-al="${a.id}|resolved">Resolved</button></div>` : ''}</div>`).join('') || '<p class="sub">No alerts.</p>';
+  document.querySelectorAll('[data-al]').forEach(b=> b.onclick = async ()=>{ const [id, st] = b.dataset.al.split('|'); const note = st === 'resolved' ? prompt('What happened? (optional)') : null; await A('/api/admin/safety/alerts/' + id, { method:'POST', body: JSON.stringify({ status: st, note }) }); loadDesk(); });
+  const rs = await A('/api/admin/responders');
+  document.getElementById('responderList').innerHTML = (rs.responders || []).map(r=>`<div class="card"><div class="name">${escapeHtml(r.name)} · ${escapeHtml(r.country)}</div>
+    <div class="meta">SMS: ${escapeHtml(r.smsPhones || '—')} · Webhook: ${escapeHtml(r.webhookUrl || '—')} · Alerts: ${escapeHtml(r.kinds)}</div>
+    <div class="actions"><button class="btn-approve" data-rtest="${r.id}">Send test alert</button><button class="btn-reject" data-rdel="${r.id}">Remove</button></div></div>`).join('') || '<p class="sub">No responders yet — alerts only reach this page and the trusted contacts.</p>';
+  document.querySelectorAll('[data-rtest]').forEach(b=> b.onclick = async ()=>{ const r = await A(`/api/admin/responders/${b.dataset.rtest}/test`, { method:'POST' }); alert('Test sent to: ' + ((r.notified||[]).join(', ') || 'nobody')); loadDesk(); });
+  document.querySelectorAll('[data-rdel]').forEach(b=> b.onclick = async ()=>{ if (!confirm('Remove this responder?')) return; await A('/api/admin/responders/' + b.dataset.rdel, { method:'DELETE' }); loadDesk(); });
+  const pp = await A('/api/admin/phone-privacy'); document.getElementById('ppMode').value = pp.mode;
+}
+document.getElementById('rsSave').onclick = async ()=>{
+  const v = id=> document.getElementById(id).value;
+  const r = await A('/api/admin/responders', { method:'POST', body: JSON.stringify({ country: v('rsCountry'), name: v('rsName'), smsPhones: v('rsPhones'), webhookUrl: v('rsHook'), kinds: v('rsKinds') }) });
+  if (r.error) return alert(r.error); loadDesk();
+};
+document.getElementById('ppSave').onclick = async ()=>{ await A('/api/admin/phone-privacy', { method:'POST', body: JSON.stringify({ mode: document.getElementById('ppMode').value }) }); alert('Saved'); };
+// live alerts over the socket
+try{
+  const s = document.createElement('script'); s.src = '/socket.io/socket.io.js';
+  s.onload = ()=>{ const sk = io(); sk.on('connect', ()=> adminToken && sk.emit('admin:join', { token: adminToken })); sk.on('safety:alert', ()=>{ beep(); document.title = '🚨 NEW ALERT — GoFair admin'; loadDesk().catch(()=>{}); }); window.__adminSock = sk; };
+  document.head.appendChild(s);
+}catch(e){}
+setInterval(()=>{ if (adminToken) A('/api/admin/safety/alerts?status=open').then(d=>{ document.getElementById('deskCount').textContent = d.open ? `(${d.open})` : ''; }).catch(()=>{}); }, 30000);
+
+// ---- Insurance ----
+async function loadInsurance(){
+  const d = await A('/api/admin/insurance');
+  const fill = ()=>{ const c = (d.configs || []).find(x=> x.country === document.getElementById('inCountry').value) || {};
+    document.getElementById('inInsurer').value = c.insurer || ''; document.getElementById('inPolicy').value = c.policyNumber || ''; document.getElementById('inCover').value = c.coverSummary || '';
+    document.getElementById('inKind').value = c.premiumKind || 'fixed'; document.getElementById('inValue').value = c.premiumValue ?? ''; document.getElementById('inPhone').value = c.claimsPhone || '';
+    document.getElementById('inEmail').value = c.claimsEmail || ''; document.getElementById('inActive').checked = !!c.active;
+    document.getElementById('inCsv').href = `/api/admin/insurance/bordereau?format=csv&country=${document.getElementById('inCountry').value}&token=${encodeURIComponent(adminToken)}`; };
+  document.getElementById('inCountry').onchange = fill; fill();
+  document.getElementById('insList').innerHTML = (d.configs || []).map(c=>`<div class="meta">${c.country}: ${c.active ? '✅ ON' : 'off'} · ${escapeHtml(c.insurer || '')} ${escapeHtml(c.policyNumber || '')} · premium ${c.premiumKind === 'percent' ? c.premiumValue + '%' : fmt(c.premiumValue)}</div>`).join('');
+  const cl = await A('/api/admin/insurance/claims?status=all');
+  document.getElementById('claimList').innerHTML = (cl.claims || []).map(c=>`<div class="card"><div class="card-top"><div><div class="name">${c.injured ? '🩹 INJURY · ' : ''}${escapeHtml(c.name || '')} (${c.role}) · ${escapeHtml(c.phone || '')}</div>
+    <div class="meta">${new Date(c.createdAt).toLocaleString()} · trip ${escapeHtml(c.threadId || '?')} · ${c.covered ? '🛡️ covered by ' + escapeHtml(c.insurer) + ' ' + escapeHtml(c.policy || '') : '⚠️ trip not on an insured list'}</div></div><span class="badge ${c.status==='closed'?'approved':c.status==='sent'?'pending':'rejected'}">${c.status}</span></div>
+    <div class="topup-ref" style="margin:6px 0;">${escapeHtml(c.what)}</div>
+    ${(c.photos||[]).map(p=>`<img src="${p}" style="width:90px;height:90px;object-fit:cover;border-radius:8px;margin:2px;">`).join('')}
+    <div class="actions">${c.status==='new'?`<button class="btn-approve" data-cl="${c.id}|sent">Sent to insurer</button>`:''}${c.status!=='closed'?`<button class="btn-approve" data-cl="${c.id}|closed">Close</button>`:''}</div></div>`).join('') || '<p class="sub">No claims.</p>';
+  document.querySelectorAll('[data-cl]').forEach(b=> b.onclick = async ()=>{ const [id, st] = b.dataset.cl.split('|'); await A('/api/admin/insurance/claims/' + id, { method:'POST', body: JSON.stringify({ status: st }) }); loadInsurance(); });
+}
+document.getElementById('inSave').onclick = async ()=>{
+  const v = id=> document.getElementById(id).value;
+  const r = await A('/api/admin/insurance', { method:'POST', body: JSON.stringify({ country: v('inCountry'), insurer: v('inInsurer'), policyNumber: v('inPolicy'), coverSummary: v('inCover'), premiumKind: v('inKind'), premiumValue: v('inValue'), claimsPhone: v('inPhone'), claimsEmail: v('inEmail'), active: document.getElementById('inActive').checked }) });
+  if (r.error) return alert(r.error); alert('Saved'); loadInsurance();
+};
+
+// ---- Cash advances ----
+async function loadAdvances(){
+  const d = await A('/api/admin/advances?status=all');
+  const c = d.config || {};
+  document.getElementById('adOn').checked = !!c.enabled; document.getElementById('adLender').value = c.lender || ''; document.getElementById('adFee').value = c.feePct;
+  document.getElementById('adPct').value = c.maxPctOfEarnings; document.getElementById('adRepay').value = c.repayPctPerTrip; document.getElementById('adTrips').value = c.minTrips30d;
+  document.getElementById('adScore').value = c.minScore; document.getElementById('adDays').value = c.minDaysActive;
+  document.getElementById('adMax').value = Object.entries(c.maxAmount || {}).map(([k,v])=>`${k}:${v}`).join(', ');
+  document.getElementById('advList').innerHTML = (d.advances || []).map(a=>`<div class="card"><div class="card-top"><div><div class="name">${escapeHtml(a.fullName)} · ${a.currency || ''} ${fmt(a.amount)}</div>
+    <div class="meta">${escapeHtml(a.phone)} · ${escapeHtml(a.country)} · asked ${new Date(a.requestedAt).toLocaleDateString()} · fee ${fmt(a.fee)} · left to repay ${fmt(a.balance)}</div></div><span class="badge ${a.status==='repaid'||a.status==='active'?'approved':a.status==='declined'?'rejected':'pending'}">${a.status}</span></div>
+    ${a.status==='requested'?`<div class="actions"><button class="btn-approve" data-adv="${a.id}|1|auto">Approve & pay to mobile money</button><button class="btn-approve" data-adv="${a.id}|1|manual">Approve (I paid it myself)</button><button class="btn-reject" data-adv="${a.id}|0|">Decline</button></div>`:''}</div>`).join('') || '<p class="sub">No requests.</p>';
+  document.querySelectorAll('[data-adv]').forEach(b=> b.onclick = async ()=>{
+    const [id, ok, how] = b.dataset.adv.split('|');
+    const note = ok === '0' ? prompt('Reason (shown to the driver):') : null;
+    const r = await A(`/api/admin/advances/${id}/decide`, { method:'POST', body: JSON.stringify({ approve: ok === '1', note, payout: how }) });
+    if (r.payout) alert(r.payout.sent ? (r.payout.simulated ? 'Approved — payout SIMULATED (payment keys not set)' : 'Approved and paid out') : 'Approved, but the payout failed: ' + r.payout.error + '. Pay it manually.');
+    loadAdvances();
+  });
+}
+document.getElementById('adSave').onclick = async ()=>{
+  const v = id=> document.getElementById(id).value;
+  const maxAmount = Object.fromEntries(v('adMax').split(',').map(x=>x.split(':').map(y=>y.trim())).filter(x=>x[0] && Number(x[1])).map(([k,n])=>[k.toUpperCase(), Number(n)]));
+  const r = await A('/api/admin/advances/config', { method:'POST', body: JSON.stringify({ enabled: document.getElementById('adOn').checked, lender: v('adLender'), feePct: v('adFee'), maxPctOfEarnings: v('adPct'), repayPctPerTrip: v('adRepay'), minTrips30d: v('adTrips'), minScore: v('adScore'), minDaysActive: v('adDays'), maxAmount }) });
+  alert(r.ok ? 'Saved' : 'Could not save');
 };
 
 async function loadReports(){

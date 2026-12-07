@@ -1,0 +1,49 @@
+// GoFair Android app — a Trusted Web Activity: the Play Store app opens
+// https://gofair-app.onrender.com full screen (no browser bar), so every
+// update to the website reaches the app at once without a new release.
+plugins { id 'com.android.application' }
+
+def siteHost = 'gofair-app.onrender.com'
+
+android {
+    namespace 'africa.gofair.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'africa.gofair.app'
+        minSdk 21
+        targetSdk 34
+        // CI sets these from the GitHub run number so every build can be uploaded.
+        versionCode (System.getenv('VERSION_CODE') ?: '1').toInteger()
+        versionName System.getenv('VERSION_NAME') ?: '1.0.0'
+        manifestPlaceholders = [
+            hostName: siteHost,
+            defaultUrl: "https://${siteHost}/?source=android",
+            launcherName: 'GoFair'
+        ]
+    }
+    signingConfigs {
+        release {
+            def ks = System.getenv('ANDROID_KEYSTORE_PATH')
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_KEY_ALIAS') ?: 'gofair'
+                keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('ANDROID_KEYSTORE_PATH')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}

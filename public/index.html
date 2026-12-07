@@ -275,6 +275,21 @@
   .score-parts{font-size:12.5px;margin-top:8px;}
   .score-parts div{padding:4px 0;border-top:1px dashed var(--line);}
   .dashcam-on{background:var(--rust)!important;color:#fff!important;border-color:var(--rust)!important;}
+  .sos-btn{background:#B42318!important;color:#fff!important;font-size:17px!important;font-weight:900!important;margin-top:0!important;}
+  .cover-line{font-size:12.5px;color:#1E6B3A;font-weight:700;margin:6px 0 0;}
+  .food-item{display:flex;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:8px;margin:8px 0;}
+  .food-item img{width:62px;height:62px;border-radius:10px;object-fit:cover;background:#eee;flex:none;}
+  .food-item .fi-txt{flex:1;font-size:14px;}
+  .fi-ph{width:62px;height:62px;border-radius:10px;background:#F3E8D7;display:flex;align-items:center;justify-content:center;font-size:26px;flex:none;}
+  .food-qty{display:flex;align-items:center;gap:6px;}
+  .food-qty button{width:30px;height:30px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-size:17px;font-weight:800;cursor:pointer;}
+  .food-place{display:flex;gap:10px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;cursor:pointer;}
+  .food-place img,.food-place .fp-ph{width:70px;height:70px;border-radius:12px;object-fit:cover;background:#F3E8D7;display:flex;align-items:center;justify-content:center;font-size:30px;flex:none;}
+  .food-place.closed{opacity:.55;}
+  .food-cart{position:sticky;bottom:0;background:var(--paper);padding-top:8px;}
+  .fo-steps{display:flex;gap:4px;margin:8px 0;}
+  .fo-steps span{flex:1;height:6px;border-radius:3px;background:#E3DED3;}
+  .fo-steps span.on{background:var(--teal);}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -374,6 +389,7 @@
         <div class="pc-txt"><b>Add your photo</b><br>Drivers can see you're a real, verified customer, so they accept faster.</div>
         <label class="btn btn-primary">Take photo<input type="file" accept="image/*" capture="user" id="riderPhotoInput" hidden></label>
       </div>
+      <button class="btn btn-primary" id="btnFood" style="margin-top:8px;">🍲 Order food from restaurants</button>
       <button class="btn btn-outline" id="btnIntercity" style="margin-top:8px;">🚌 Intercity — travel between towns</button>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
       <div class="app-row">
@@ -508,7 +524,8 @@
       <div class="rec-notice hidden" id="riderRecNotice"></div>
       <div class="hidden" id="shareContactsBox" style="margin:8px 0;"></div>
       <div id="riderSafetyPanel" class="chat-panel hidden">
-        <a class="btn btn-primary" id="btnCallSupportRider" href="#" style="background:var(--rust);margin-top:0;">📞 Call GoFair Support</a>
+        <button class="btn sos-btn" data-sos="rider">🚨 SOS — send help now</button>
+        <a class="btn btn-primary" id="btnCallSupportRider" href="#" style="background:var(--rust);">📞 Call GoFair Support</a>
         <button class="btn btn-outline" id="btnRecordRider">🎙️ Record trip audio</button>
         <button class="btn btn-outline" id="btnShareContactsNow">👥 Send trip to my trusted contacts</button>
         <p class="sub" style="margin:10px 0 6px;">Or describe the issue — this goes straight to an admin:</p>
@@ -688,6 +705,10 @@
       <div id="scoreCard" class="road-guide-card hidden"></div>
       <button class="btn btn-outline" id="btnDriverIntercity" style="margin-top:8px;">🚌 Intercity trips — post a town-to-town trip</button>
       <button class="btn btn-outline" id="btnDashcamVideos" style="margin-top:8px;">🎥 Dashcam videos</button>
+      <div id="advanceCard" class="road-guide-card hidden"></div>
+      <div id="smsAlertCard" class="road-guide-card hidden"></div>
+      <div id="restaurantCard" class="road-guide-card hidden"></div>
+      <button class="btn btn-outline" id="btnDriverClaim" style="margin-top:8px;">🩹 Report an accident (insurance claim)</button>
       <div class="wallet-card">
         <div>
           <div class="wallet-label">Wallet balance</div>
@@ -1509,6 +1530,10 @@ socket.on('ride:matched', (info)=>{
       codeBox.classList.remove('hidden');
     } else codeBox.classList.add('hidden');
     document.getElementById('btnCallDriver').href = info.counterpartPhone ? `tel:${info.counterpartPhone}` : '#';
+    document.getElementById('btnCallDriver').classList.toggle('hidden', !info.counterpartPhone);
+    let cl = document.getElementById('coverLine');
+    if (!cl){ cl = document.createElement('div'); cl.id = 'coverLine'; cl.className = 'cover-line'; document.getElementById('tripDriverPhone').after(cl); }
+    cl.textContent = info.cover ? `🛡️ This trip is insured by ${info.cover.insurer}` : '';
     document.getElementById('tripDriverPhone').innerHTML = phoneLine(info.counterpartPhone);
     const pb = document.getElementById('paxBanner');
     if (info.passenger){
@@ -1568,12 +1593,13 @@ function renderActiveTrip(info){
     ${info.bookedBy ? `<div class="pax-banner">Booked by ${escapeHtml(info.bookedBy.name || 'a customer')} · ${escapeHtml(prettyPhone(info.bookedBy.phone))} — the passenger has the trip code</div>` : ''}
     <div class="contact-row">
       <button class="btn btn-outline contact-btn" data-appcall="1" data-i18n="trip.callApp">🎧 Call in app</button>
-      <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Phone call</a>
+      ${info.counterpartPhone ? `<a class="btn btn-outline contact-btn" href="tel:${info.counterpartPhone}">📞 Phone call</a>` : ''}
       <button class="btn btn-outline contact-btn" id="btnMessageRider">💬 Message</button>
       <button class="btn btn-outline contact-btn" id="btnSafetyDriver" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
     </div>
     <div id="driverSafetyPanel" class="chat-panel hidden">
-      <a class="btn btn-primary" id="btnCallSupportDriver" href="#" style="background:var(--rust);margin-top:0;">📞 Call GoFair Support</a>
+      <button class="btn sos-btn" data-sos="driver">🚨 SOS — send help now</button>
+      <a class="btn btn-primary" id="btnCallSupportDriver" href="#" style="background:var(--rust);">📞 Call GoFair Support</a>
       <p class="sub" style="margin:10px 0 6px;">Or describe the issue — this goes straight to an admin:</p>
       <div class="field-stack" style="margin-bottom:8px;">
         <div class="field"><input type="text" id="driverReportInput" placeholder="What's happening?"></div>
@@ -2889,6 +2915,7 @@ function receiptHtml(rc, viewer){
     ${row('Agreed fare', `${cur} ${fmtUGX(rc.total)}`)}
     ${rc.discount ? row(`Promo ${escapeHtml(rc.promoCode || '')}`, viewer === 'driver' ? `${cur} ${fmtUGX(rc.discount)} paid to your wallet by GoFair` : `− ${cur} ${fmtUGX(rc.discount)}`) : ''}
     ${rc.discount && viewer === 'rider' ? row('<b>You pay</b>', `<b>${cur} ${fmtUGX(toPay)}</b>`) : ''}
+    ${rc.insuredBy ? row('Insurance', `🛡️ ${escapeHtml(rc.insuredBy)}${rc.policyNumber ? ' · policy ' + escapeHtml(rc.policyNumber) : ''}`) : ''}
     ${row('Payment', biz ? 'Business account' : rc.paymentMethod === 'card' ? 'Card (Visa/Mastercard)' : card ? payName : 'Cash')}
     ${rc.tip ? row('Tip', `${cur} ${fmtUGX(rc.tip)}`) : ''}
     ${row('Distance', rc.km ? `${rc.km} km` : '')}
@@ -2908,9 +2935,11 @@ function showReceipt(rc, viewer, { speakIt = false } = {}){
   m.innerHTML = `<div class="sheet">${receiptHtml(rc, viewer)}
     ${viewer === 'rider' && recent && !rc.tip && rc.total > 0 ? tipBlockHtml(rc) : ''}
     ${viewer === 'rider' && rc.tripId ? `<button class="link-btn" data-lost="${escapeHtml(rc.tripId)}">🧳 I left something in the vehicle</button>` : ''}
+    ${rc.tripId ? `<button class="link-btn" data-claim="${escapeHtml(rc.tripId)}|${viewer}">🩹 Report an accident or injury (insurance claim)</button>` : ''}
     <button class="btn btn-primary" data-rc="ok">${viewer === 'driver' ? (rc.paymentMethod && rc.paymentMethod !== 'cash' ? 'Done' : 'Cash received') : 'Done'}</button>
     <button class="btn btn-outline" data-rc="share">Share receipt</button></div>`;
   m.onclick = async (e)=>{
+    if (e.target.dataset.claim){ const [tid, who] = e.target.dataset.claim.split('|'); openClaimForm(tid, who); return; }
     const a = e.target.dataset.rc;
     if (a === 'ok' || e.target === m) m.remove();
     if (a === 'share'){
@@ -4010,6 +4039,263 @@ document.getElementById('btnDashcamVideos').onclick = async ()=>{
   });
 };
 
+// =================== SOS ===================
+document.addEventListener('click', (e)=>{
+  const b = e.target.closest('[data-sos]'); if (!b) return;
+  const threadId = b.dataset.sos === 'rider' ? matchedInfo?.threadId : currentDriverTrip?.threadId;
+  if (!threadId){ toast('SOS works during a trip. Call the emergency number if you are in danger.'); return; }
+  b.disabled = true; b.textContent = '🚨 Sending…';
+  const send = (pos)=> socket.emit('trip:sos', { threadId, lat: pos?.coords?.latitude, lng: pos?.coords?.longitude }, (r)=>{
+    b.disabled = false; b.textContent = '🚨 SOS — send help now';
+    if (!r || r.error){ toast('Could not reach GoFair — call the emergency number'); return; }
+    toast(`🚨 Help alerted: GoFair safety desk${r.notified && r.notified.length ? ', ' + r.notified.join(', ') : ''}${r.contactsTexted ? ', ' + r.contactsTexted + ' trusted contact(s)' : ''}. Stay on the line if someone calls.`);
+    speak('Help has been alerted. Stay safe.', { interrupt:true });
+  });
+  if ('geolocation' in navigator) navigator.geolocation.getCurrentPosition(send, ()=> send(null), { enableHighAccuracy:true, timeout:5000, maximumAge:30000 });
+  else send(null);
+});
+
+// =================== Insurance claims ===================
+document.getElementById('btnDriverClaim').onclick = ()=> openClaimForm(currentDriverTrip?.threadId || '', 'driver');
+function openClaimForm(threadId, who){
+  const P = openPanel('🩹 Accident or injury claim', `
+    <p class="sub" style="margin-top:0;">Tell us what happened. GoFair sends your claim to the trip insurer${threadId ? '' : ' (add the trip ID from your receipt if you have it)'}.</p>
+    <label class="gp-field">Trip ID<input id="clTrip" value="${escapeHtml(threadId || '')}"></label>
+    <label class="gp-field">When did it happen?<input id="clWhen" type="datetime-local"></label>
+    <label class="gp-field">What happened?<textarea id="clWhat" rows="4" placeholder="Where, how it happened, any damage or injuries"></textarea></label>
+    <label class="gp-field" style="display:flex;gap:8px;align-items:center;"><input id="clInj" type="checkbox" style="width:auto;margin:0;"> Someone was injured</label>
+    <label class="gp-field">Photos (up to 3)<input id="clPh" type="file" accept="image/*" multiple></label>
+    <button class="btn btn-primary" id="clSend">Send claim</button>`);
+  P.body.querySelector('#clSend').onclick = async ()=>{
+    const files = [...P.body.querySelector('#clPh').files].slice(0,3);
+    const photos = [];
+    for (const f of files){ try{ photos.push(await shrinkImage(f, 1000)); }catch(e){} }
+    const body = { role: who, threadId: P.body.querySelector('#clTrip').value.trim(), happenedAt: P.body.querySelector('#clWhen').value, what: P.body.querySelector('#clWhat').value,
+      injured: P.body.querySelector('#clInj').checked, photos, phone: myPhone, name: myName, country: myCountry };
+    const r = await (await fetch('/api/insurance/claims', { method:'POST', headers:{ 'Content-Type':'application/json', ...(who === 'driver' && driverToken ? { Authorization:`Bearer ${driverToken}` } : {}) }, body: JSON.stringify(body) })).json();
+    if (r.error){ toast(r.error); return; }
+    toast('Claim sent. GoFair will call you about it.'); P.close();
+  };
+}
+
+// =================== Cash advances (driver) ===================
+async function loadAdvance(){
+  const c = document.getElementById('advanceCard'); if (!c || !driverToken) return;
+  try{
+    const a = await (await fetch('/api/driver/advance', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    if (!a.enabled){ c.classList.add('hidden'); return; }
+    const cur = a.currency;
+    if (a.current){
+      const x = a.current;
+      c.innerHTML = `<b>💵 Cash advance ${x.status === 'requested' ? '— waiting for approval' : ''}</b>
+        <div class="sub" style="margin:4px 0 0;">${x.status === 'requested' ? `You asked for ${cur} ${fmtUGX(x.amount)}. You'll get a message when it's approved.` : `Left to repay: <b>${cur} ${fmtUGX(x.balance)}</b> of ${cur} ${fmtUGX(x.amount + x.fee)}. ${a.repayPctPerTrip}% of each trip's fare is taken from your wallet until it's cleared.`}</div>`;
+    } else if (a.eligible){
+      c.innerHTML = `<b>💵 You can get a cash advance of up to ${cur} ${fmtUGX(a.limit)}</b>
+        <div class="sub" style="margin:4px 0 6px;">From ${escapeHtml(a.lender)}. Fee ${a.feePct}%. Repaid automatically: ${a.repayPctPerTrip}% of each trip's fare until cleared.</div>
+        <div class="promo-row" style="margin:0;"><div class="pr-in"><input id="advAmt" type="number" inputmode="numeric" placeholder="Amount" style="text-transform:none;"><button class="btn btn-primary" id="advReq">Ask</button></div></div>`;
+      c.querySelector('#advReq').onclick = async ()=>{
+        const amt = Number(c.querySelector('#advAmt').value);
+        if (!amt) return;
+        const fee = Math.round(amt * a.feePct) / 100;
+        if (!confirmBox(`Ask for ${cur} ${fmtUGX(amt)}? You will repay ${cur} ${fmtUGX(amt + fee)} (including the ${a.feePct}% fee) from your trips.`)) return;
+        const r = await (await fetch('/api/driver/advance', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ amount: amt }) })).json();
+        toast(r.error || 'Request sent — GoFair will review it'); loadAdvance();
+      };
+    } else {
+      c.innerHTML = `<b>💵 Cash advances</b><div class="sub" style="margin:4px 0 0;">Not available for you yet:<br>${a.reasons.map(x=>'• ' + escapeHtml(x)).join('<br>')}</div>`;
+    }
+    c.classList.remove('hidden');
+  }catch(e){}
+}
+socket.on('advance:decided', ({ approved, amount, note })=>{ toast(approved ? `💵 Your cash advance of ${fmtUGX(amount)} was approved — check your mobile money` : `Your cash advance request was declined${note ? ': ' + note : ''}`); loadAdvance(); });
+socket.on('advance:repaid', ({ repaid, balance, cleared, currency })=>{ toast(cleared ? '🎉 Your cash advance is fully repaid' : `Advance repayment ${currency} ${fmtUGX(repaid)} · left ${currency} ${fmtUGX(balance)}`); loadAdvance(); });
+
+// =================== SMS alerts when the phone can't ring ===================
+async function loadSmsAlerts(){
+  const c = document.getElementById('smsAlertCard'); if (!c || !driverToken || myDriverCategory === 'market') return;
+  try{
+    const st = await (await fetch('/api/driver/sms-alerts', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    c.innerHTML = `<b>📩 Text me new requests when GoFair is closed</b>
+      <div class="sub" style="margin:4px 0 6px;">${ios ? 'iPhones often can\'t ring for web apps. ' : ''}We send an SMS for requests near you while GoFair isn't open (at most one every 5 minutes).</div>
+      <button class="btn ${st.enabled ? 'btn-outline' : 'btn-primary'}" id="smsAlertBtn" style="margin-top:0;">${st.enabled ? 'Turn off SMS alerts' : 'Turn on SMS alerts'}</button>`;
+    c.classList.remove('hidden');
+    c.querySelector('#smsAlertBtn').onclick = async ()=>{
+      const me = typeof driverPosition === 'function' ? driverPosition() : null;
+      const r = await (await fetch('/api/driver/sms-alerts', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ enabled: !st.enabled, lat: me?.lat, lng: me?.lng }) })).json();
+      toast(r.enabled ? 'SMS alerts on — you\'ll get a text for nearby requests when GoFair is closed' : 'SMS alerts off'); loadSmsAlerts();
+    };
+  }catch(e){}
+}
+
+// =================== Food (customer) ===================
+var FOOD = { cart: {}, place: null, items: [] };
+document.getElementById('btnFood').onclick = ()=> openFoodPlaces();
+async function openFoodPlaces(){
+  const P = openPanel('🍲 Order food', '<p class="sub">Finding restaurants near you…</p><div id="fpList"></div><button class="link-btn" id="fpMine">🧾 My food orders</button>');
+  P.body.querySelector('#fpMine').onclick = ()=>{ P.close(); openMyFoodOrders(); };
+  const go = async (pos)=>{
+    const q = new URLSearchParams({ country: myCountry });
+    if (pos){ q.set('lat', pos.coords.latitude); q.set('lng', pos.coords.longitude); FOOD.me = { lat: pos.coords.latitude, lng: pos.coords.longitude }; }
+    const d = await (await fetch('/api/food/places?' + q)).json();
+    P.body.querySelector('.sub').textContent = (d.places || []).length ? 'Tap a restaurant to see the menu.' : 'No restaurants on GoFair near you yet.';
+    P.body.querySelector('#fpList').innerHTML = (d.places || []).map(p=>`<div class="food-place ${p.open ? '' : 'closed'}" data-fp="${p.id}">
+      ${p.cover ? `<img src="${p.cover}" alt="">` : '<div class="fp-ph">🍲</div>'}
+      <div><b>${escapeHtml(p.name)}</b><div class="sub" style="margin:2px 0 0;">${escapeHtml(p.cuisine || 'Restaurant')}${p.km != null ? ' · ' + p.km + ' km' : ''} · ready in ~${p.prepMin} min</div>
+      <div class="sub" style="margin:2px 0 0;">${p.open ? '🟢 Open' : '🔴 Closed · opens ' + p.openFrom}${p.deliveryFee != null ? ' · delivery ~' + curOf() + ' ' + fmtUGX(p.deliveryFee) : ''}</div></div></div>`).join('');
+    P.body.querySelectorAll('[data-fp]').forEach(el=> el.onclick = ()=>{ const p = d.places.find(x=>x.id===el.dataset.fp); if (!p.open){ toast(`Closed now — opens at ${p.openFrom}`); return; } P.close(); openFoodMenu(p); });
+  };
+  if ('geolocation' in navigator) navigator.geolocation.getCurrentPosition(go, ()=> go(null), { timeout:8000, maximumAge:120000 }); else go(null);
+}
+async function openFoodMenu(place){
+  FOOD.place = place; FOOD.cart = {};
+  const P = openPanel(`🍲 ${escapeHtml(place.name)}`, '<p class="sub">Loading menu…</p>');
+  const d = await (await fetch(`/api/food/places/${place.id}/menu`)).json();
+  FOOD.items = d.items || [];
+  const render = ()=>{
+    const count = Object.values(FOOD.cart).reduce((a,b)=>a+b,0);
+    const total = FOOD.items.reduce((s,i)=> s + (FOOD.cart[i.id]||0) * i.price, 0);
+    P.body.innerHTML = `<p class="sub" style="margin-top:0;">${escapeHtml(place.cuisine || '')} · ready in ~${place.prepMin} min</p>` + FOOD.items.map(i=>`<div class="food-item">
+        ${i.photo ? `<img src="${i.photo}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'fi-ph',textContent:'🍽️'}))">` : '<div class="fi-ph">🍽️</div>'}
+        <div class="fi-txt"><b>${escapeHtml(i.name)}</b><br>${i.currency} ${fmtUGX(i.price)}${i.unit ? ' / ' + escapeHtml(i.unit) : ''}</div>
+        <div class="food-qty"><button data-q="${i.id}|-1">−</button><b>${FOOD.cart[i.id] || 0}</b><button data-q="${i.id}|1">+</button></div></div>`).join('') +
+      `<div class="food-cart">${count ? `<button class="btn btn-primary" id="foodCheckout">Basket: ${count} item${count===1?'':'s'} · ${curOf()} ${fmtUGX(total)} → Checkout</button>` : '<p class="sub">Add items to your basket.</p>'}</div>`;
+    P.body.querySelectorAll('[data-q]').forEach(b=> b.onclick = ()=>{ const [id, dlt] = b.dataset.q.split('|'); FOOD.cart[id] = Math.max(0, (FOOD.cart[id]||0) + Number(dlt)); if (!FOOD.cart[id]) delete FOOD.cart[id]; render(); });
+    const co = P.body.querySelector('#foodCheckout'); if (co) co.onclick = ()=>{ P.close(); openFoodCheckout(); };
+  };
+  render();
+}
+async function openFoodCheckout(){
+  const place = FOOD.place;
+  const lines = FOOD.items.filter(i=> FOOD.cart[i.id]).map(i=> ({ ...i, qty: FOOD.cart[i.id] }));
+  const foodTotal = lines.reduce((s,l)=> s + l.price * l.qty, 0);
+  const mm = countryMobileMoney();
+  const P = openPanel('🧾 Checkout', `
+    ${lines.map(l=>`<div class="rc-row"><span>${l.qty}× ${escapeHtml(l.name)}</span><span>${curOf()} ${fmtUGX(l.price*l.qty)}</span></div>`).join('')}
+    <div class="rc-row"><span><b>Food</b></span><span><b>${curOf()} ${fmtUGX(foodTotal)}</b></span></div>
+    <div class="rc-row"><span>Delivery (paid to the rider)</span><span id="foDel">${place.deliveryFee != null ? '~' + curOf() + ' ' + fmtUGX(place.deliveryFee) : 'set your address'}</span></div>
+    <label class="gp-field">Deliver to<input id="foAddr" placeholder="e.g. Plot 12, Ntinda — blue gate"></label>
+    <button class="link-btn" id="foGps">📍 Use my current location</button> <span class="sub" id="foLoc">${FOOD.me ? '✓ Location set' : ''}</span>
+    <label class="gp-field">Note for the restaurant (optional)<input id="foNote" placeholder="e.g. no chilli"></label>
+    <label class="gp-field">Pay for the food with<select id="foPay">
+      ${mm.map(m=>`<option value="${m}">${MM_NAMES[m]}</option>`).join('')}<option value="card">Visa / Mastercard</option>
+      ${place.codAllowed ? '<option value="cash">Cash to the rider on delivery</option>' : ''}</select></label>
+    <label class="gp-field" id="foPayPhoneRow">Mobile money number<input id="foPayPhone" type="tel" value="${/^guest/.test(myPhone) ? '' : escapeHtml(myPhone)}"></label>
+    <button class="btn btn-primary" id="foPlace">Place order</button>`);
+  const payRow = ()=> P.body.querySelector('#foPayPhoneRow').classList.toggle('hidden', ['card','cash'].includes(P.body.querySelector('#foPay').value));
+  P.body.querySelector('#foPay').onchange = payRow; payRow();
+  P.body.querySelector('#foGps').onclick = ()=> navigator.geolocation?.getCurrentPosition(pos=>{ FOOD.me = { lat: pos.coords.latitude, lng: pos.coords.longitude }; P.body.querySelector('#foLoc').textContent = '✓ Location set'; }, ()=> toast('Could not get your location'), { enableHighAccuracy:true, timeout:10000 });
+  P.body.querySelector('#foPlace').onclick = async ()=>{
+    if (!FOOD.me){ toast('Tap "Use my current location" so the rider can find you'); return; }
+    if (!myPhone || /^guest/.test(myPhone)){ toast('Add your phone number first'); return; }
+    const btn = P.body.querySelector('#foPlace'); btn.disabled = true; btn.textContent = 'Placing order…';
+    const body = { placeId: place.id, items: lines.map(l=>({ id:l.id, qty:l.qty })), drop: FOOD.me, dropName: P.body.querySelector('#foAddr').value || 'My location',
+      note: P.body.querySelector('#foNote').value, payMethod: P.body.querySelector('#foPay').value, payPhone: P.body.querySelector('#foPayPhone').value,
+      phone: myPhone, name: myName, country: myCountry, riderToken: (typeof riderToken !== 'undefined' ? riderToken : '') };
+    const r = await (await fetch('/api/food/orders', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) })).json();
+    btn.disabled = false; btn.textContent = 'Place order';
+    if (r.needVerification){ openPhoneVerification(()=> P.body.querySelector('#foPlace').click()); return; }
+    if (r.error){ toast(r.error); return; }
+    if (r.pay && r.pay.checkoutLink && !r.pay.simulated) window.open(r.pay.checkoutLink, '_blank');
+    else if (r.pay) toast(r.pay.simulated ? 'Test mode: payment confirms itself in a few seconds' : 'Approve the payment on your phone');
+    P.close(); openFoodOrder(r.id);
+  };
+}
+const FO_STEPS = ['placed','accepted','on_the_way','delivered'];
+const FO_TEXT = { awaiting_payment:'Waiting for your payment…', placed:'Sent to the restaurant — waiting for them to accept', accepted:'The restaurant is preparing your food. A rider is being found.', ready:'Your food is ready — a rider is collecting it', on_the_way:'A rider has your order and is on the way', delivered:'Delivered. Enjoy your meal! 🍽️', declined:'Sorry — the restaurant could not take this order. If you paid, GoFair will refund you.', cancelled:'This order was cancelled (payment not completed).' };
+async function openFoodOrder(id){
+  const P = openPanel('🍲 Your order', '<p class="sub">Loading…</p>');
+  let stop = false;
+  const tick = async ()=>{
+    if (stop || !document.body.contains(P.el)) return;
+    try{
+      const o = (await (await fetch(`/api/food/orders/${id}?phone=${encodeURIComponent(myPhone)}`)).json()).order;
+      if (!o) return;
+      const step = Math.max(FO_STEPS.indexOf(o.status === 'ready' ? 'accepted' : o.status), 0);
+      P.body.innerHTML = `<b>${escapeHtml(o.placeName || '')}</b>
+        <div class="fo-steps">${FO_STEPS.map((s,i)=>`<span class="${i <= step && !['declined','cancelled'].includes(o.status) ? 'on' : ''}"></span>`).join('')}</div>
+        <p style="font-weight:800;">${FO_TEXT[o.status] || o.status}</p>
+        ${o.readyBy && ['accepted','ready'].includes(o.status) ? `<p class="sub">Ready around ${new Date(o.readyBy).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })}</p>` : ''}
+        ${o.courierName ? `<p class="sub">🛵 Rider: <b>${escapeHtml(o.courierName)}</b>${o.courierPhone ? ` · <a href="tel:${escapeHtml(o.courierPhone)}">${escapeHtml(prettyPhone(o.courierPhone))}</a>` : ''}</p>` : ''}
+        ${o.items.map(l=>`<div class="rc-row"><span>${l.qty}× ${escapeHtml(l.name)}</span><span>${o.currency} ${fmtUGX(l.price*l.qty)}</span></div>`).join('')}
+        <div class="rc-row"><span>Food (${o.payMethod === 'cash' ? 'pay the rider in cash' : o.payStatus === 'paid' ? 'paid' : 'payment ' + o.payStatus})</span><span>${o.currency} ${fmtUGX(o.foodTotal)}</span></div>
+        <div class="rc-row"><span>Delivery (pay the rider)</span><span>${o.currency} ${fmtUGX(o.deliveryFee)}</span></div>
+        ${o.placePhone ? `<a class="btn btn-outline" href="tel:${escapeHtml(o.placePhone)}">📞 Call the restaurant</a>` : ''}`;
+      if (['delivered','declined','cancelled'].includes(o.status)) stop = true;
+    }catch(e){}
+    if (!stop) setTimeout(tick, 5000);
+  };
+  tick();
+}
+async function openMyFoodOrders(){
+  const P = openPanel('🧾 My food orders', '<p class="sub">Loading…</p>');
+  const d = await (await fetch('/api/food/my-orders?phone=' + encodeURIComponent(myPhone))).json();
+  P.body.innerHTML = (d.orders || []).map(o=>`<div class="gp-card" data-fo="${o.id}" style="cursor:pointer;"><div class="gp-route">${escapeHtml(o.placeName || '')}</div>
+    <div class="gp-meta">${fmtWhen(o.createdAt)} · ${o.currency} ${fmtUGX(o.foodTotal + o.deliveryFee)} · <b>${escapeHtml((FO_TEXT[o.status] || o.status).split(/[.—]/)[0])}</b></div></div>`).join('') || '<p class="sub">No food orders yet.</p>';
+  P.body.querySelectorAll('[data-fo]').forEach(el=> el.onclick = ()=>{ P.close(); openFoodOrder(el.dataset.fo); });
+}
+socket.on('food:status', (o)=>{ toast(`🍲 ${o.placeName || 'Your order'}: ${(FO_TEXT[o.status] || o.status).split('.')[0]}`); });
+
+// =================== Food (restaurant side) ===================
+async function loadRestaurant(){
+  const c = document.getElementById('restaurantCard'); if (!c || !driverToken || myDriverCategory !== 'market') { c && c.classList.add('hidden'); return; }
+  const d = await (await fetch('/api/food/place', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+  const p = d.place;
+  c.innerHTML = `<b>🍲 Restaurant / food orders</b>
+    <div class="sub" style="margin:4px 0 6px;">${p && p.active ? `On — your shop items are your menu. Open ${p.openFrom}–${p.openTo}, ready in ~${p.prepMin} min.` : 'Sell meals for delivery: customers order from your menu and a GoFair rider delivers.'}</div>
+    <div class="gp-acts" style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn btn-outline" id="rsSettings" style="width:auto;margin-top:0;">${p ? 'Restaurant settings' : 'Set up restaurant'}</button>
+    ${p && p.active ? '<button class="btn btn-primary" id="rsOrders" style="width:auto;margin-top:0;">Food orders</button>' : ''}</div>`;
+  c.classList.remove('hidden');
+  c.querySelector('#rsSettings').onclick = ()=> openRestaurantSettings(p);
+  const ob = c.querySelector('#rsOrders'); if (ob) ob.onclick = ()=> openRestaurantOrders();
+}
+function openRestaurantSettings(p){
+  p = p || {};
+  const P = openPanel('🍲 Restaurant settings', `
+    <label class="gp-field">Restaurant name<input id="rsName" value="${escapeHtml(p.displayName || '')}"></label>
+    <label class="gp-field">Type of food<input id="rsCuisine" placeholder="e.g. Local food, chicken & chips" value="${escapeHtml(p.cuisine || '')}"></label>
+    <label class="gp-field">Address / landmark<input id="rsAddr" value="${escapeHtml(p.address || '')}"></label>
+    <button class="link-btn" id="rsGps">📍 Set location — use this while at the restaurant</button> <span class="sub" id="rsLoc">${p.lat != null ? '✓ Location set' : ''}</span>
+    <div class="gp-two"><label class="gp-field">Opens<input id="rsFrom" type="time" value="${p.openFrom || '08:00'}"></label><label class="gp-field">Closes<input id="rsTo" type="time" value="${p.openTo || '22:00'}"></label></div>
+    <label class="gp-field">Usual preparation time (minutes)<input id="rsPrep" type="number" min="5" max="120" value="${p.prepMin || 20}"></label>
+    <label class="gp-field" style="display:flex;gap:8px;align-items:center;"><input id="rsCod" type="checkbox" style="width:auto;margin:0;" ${p.codAllowed ? 'checked' : ''}> Accept cash orders (the rider pays you at pickup)</label>
+    <label class="gp-field" style="display:flex;gap:8px;align-items:center;"><input id="rsOn" type="checkbox" style="width:auto;margin:0;" ${p.active !== false ? 'checked' : ''}> Taking food orders</label>
+    <p class="sub">Your menu is your shop items — add photos and prices in "My shop".</p>
+    <button class="btn btn-primary" id="rsSave">Save</button>`);
+  let loc = p.lat != null ? { lat: p.lat, lng: p.lng } : null;
+  P.body.querySelector('#rsGps').onclick = ()=> navigator.geolocation?.getCurrentPosition(pos=>{ loc = { lat: pos.coords.latitude, lng: pos.coords.longitude }; P.body.querySelector('#rsLoc').textContent = '✓ Location set'; }, ()=> toast('Could not get your location'), { enableHighAccuracy:true, timeout:10000 });
+  P.body.querySelector('#rsSave').onclick = async ()=>{
+    const v = id=> P.body.querySelector(id).value;
+    const r = await (await fetch('/api/food/place', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` },
+      body: JSON.stringify({ displayName: v('#rsName'), cuisine: v('#rsCuisine'), address: v('#rsAddr'), lat: loc?.lat, lng: loc?.lng, openFrom: v('#rsFrom'), openTo: v('#rsTo'),
+        prepMin: v('#rsPrep'), codAllowed: P.body.querySelector('#rsCod').checked, active: P.body.querySelector('#rsOn').checked }) })).json();
+    if (r.error){ toast(r.error); return; }
+    toast('Saved'); P.close(); loadRestaurant();
+  };
+}
+async function openRestaurantOrders(){
+  const P = openPanel('🍲 Food orders', '<p class="sub">Loading…</p>');
+  const load = async ()=>{
+    const d = await (await fetch('/api/food/place/orders', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    P.body.innerHTML = (d.orders || []).map(o=>`<div class="gp-card">
+      <div class="gp-route">${escapeHtml(o.riderName || 'Customer')} · ${o.currency} ${fmtUGX(o.foodTotal)}</div>
+      <div class="gp-meta">${fmtWhen(o.createdAt)} · ${o.payMethod === 'cash' ? '💵 cash — the rider pays you at pickup' : o.payStatus === 'paid' ? '✅ paid in the app' : 'payment ' + o.payStatus}</div>
+      ${o.items.map(l=>`<div class="gp-meta">${l.qty}× ${escapeHtml(l.name)}</div>`).join('')}
+      ${o.note ? `<div class="req-note">📝 ${escapeHtml(o.note)}</div>` : ''}
+      <div class="gp-meta"><b>${{placed:'NEW — accept or decline', accepted:'Preparing', ready:'Ready — waiting for rider', on_the_way:'Rider collected / on the way', delivered:'Delivered', declined:'Declined'}[o.status] || o.status}</b>${o.courierName ? ' · rider ' + escapeHtml(o.courierName) : ''}</div>
+      <div class="gp-acts">${o.status === 'placed' ? `<button class="btn btn-primary" data-ro="${o.id}|accept">Accept</button><button class="btn btn-outline" data-ro="${o.id}|decline">Decline</button>` : ''}
+        ${o.status === 'accepted' ? `<button class="btn btn-primary" data-ro="${o.id}|ready">✅ Food is ready</button>` : ''}</div></div>`).join('') || '<p class="sub">No orders yet today.</p>';
+    P.body.querySelectorAll('[data-ro]').forEach(b=> b.onclick = async ()=>{
+      const [id, action] = b.dataset.ro.split('|');
+      const r = await (await fetch(`/api/food/place/orders/${id}/${action}`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body:'{}' })).json();
+      toast(r.error || (action === 'accept' ? 'Accepted — a rider is being found' : action === 'ready' ? 'The rider has been told' : 'Declined')); load();
+    });
+  };
+  load();
+}
+socket.on('food:newOrder', (o)=>{ try{ ringBurst(); }catch(e){} speak('New food order.'); toast(`🍲 New food order from ${o.riderName || 'a customer'} — open Food orders`); });
+socket.on('food:ready', ({ place })=>{ toast(`🍲 ${place}: the food is ready for pickup`); speak('The food is ready for pickup.'); });
+
 let selectedRatingStars = 0;
 document.querySelectorAll('#starRow .star').forEach(star=>{
   star.onclick = ()=>{
@@ -4315,7 +4601,7 @@ function renderDriverRequests(){
       ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
       <div>${r.womenOnly ? '<span class="req-badge wo">👩 Women-only request</span>' : ''}${r.riderPhotoVerified ? '<span class="req-badge ph">📸 Photo-verified customer</span>' : ''}</div>
       ${r.pickupNote ? `<div class="req-note">📝 ${escapeHtml(r.pickupNote)}</div>` : ''}
-      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}</div>
+      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}</div>
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
@@ -4520,7 +4806,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); loadWomenOnly(); loadScore(); }
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); loadWomenOnly(); loadScore(); loadAdvance(); loadSmsAlerts(); loadRestaurant(); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;
