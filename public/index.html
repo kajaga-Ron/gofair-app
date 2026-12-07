@@ -176,6 +176,12 @@
   .map-lite{background:#E8E4DA !important;}
   .online-switch{display:flex;align-items:center;gap:10px;width:100%;border:none;border-radius:14px;padding:12px 14px;font-weight:800;font-size:14px;font-family:inherit;cursor:pointer;margin-bottom:12px;background:#EDE9E0;color:var(--ink-soft);}
   .online-switch.on{background:#D9EFE3;color:var(--teal);}
+  .selfie-card{border:2px solid var(--amber);background:#FFF7E6;border-radius:14px;padding:12px 14px;margin-top:10px;}
+  .selfie-card.blocked{border-color:var(--rust);background:#FDEDEA;}
+  .selfie-card b{display:block;margin-bottom:4px;}
+  .selfie-card .upload-box{margin-top:8px;display:block;text-align:center;}
+  .demand-key{display:inline-flex;gap:6px;align-items:center;}
+  .demand-key i{width:10px;height:10px;border-radius:50%;display:inline-block;}
   .online-switch .sw-dot{width:12px;height:12px;border-radius:50%;background:#B3B0A6;flex:none;}
   .online-switch.on .sw-dot{background:#2F9E6A;box-shadow:0 0 0 4px rgba(47,158,106,.2);}
   .earn-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;}
@@ -215,6 +221,10 @@
   .history-card .hc-cancel{color:var(--rust) !important;}
   .history-card .hc-route{font-size:13px;margin-top:3px;}
   .history-card .hc-sub{font-size:12px;color:var(--ink-soft);margin-top:2px;}
+  .lang-row{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--ink-soft);font-weight:700;}
+  .lang-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13.5px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
+  .lang-note{font-size:11.5px;color:var(--ink-soft);margin-top:4px;}
+  .welcome .lang-row{margin:0 0 6px;}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -296,23 +306,25 @@
 
     <div id="stepCategoryPicker">
       <div class="hello-row"><h2 id="helloTitle">What do you need?</h2></div>
-      <p class="sub" style="margin-bottom:0;">Choose a service — then you name the price.</p>
+      <p class="sub" style="margin-bottom:0;" data-i18n="home.sub">Choose a service — then you name the price.</p>
       <div class="country-row">
         <select id="riderCountry" aria-label="Country"></select>
-        <button class="btn-gps" data-gps="map" type="button">📍 Use my location</button>
+        <button class="btn-gps" data-gps="map" type="button" data-i18n="home.useLocation">📍 Use my location</button>
       </div>
-      <div class="promise-strip"><span class="ps-icon">🤝</span><div><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
+      <div class="lang-row"><span>🗣️ <span data-i18n="lang.label">Language</span></span><select class="lang-select" aria-label="Language"></select></div>
+      <div class="lang-note hidden"></div>
+      <div class="promise-strip"><span class="ps-icon">🤝</span><div data-i18n="home.promise"><b>You set the fare.</b> Drivers accept it or send an offer — no surprise surge pricing.</div></div>
       <div class="category-grid" id="categoryGrid"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;">
-        <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:0;">📜 My trips</button>
-        <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;">📅 My bookings</button>
+        <button class="btn btn-outline" id="btnShowMyTrips" style="margin-top:0;" data-i18n="home.myTrips">📜 My trips</button>
+        <button class="btn btn-outline" id="btnShowMyBookings" style="margin-top:0;" data-i18n="home.myBookings">📅 My bookings</button>
       </div>
-      <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;">👥 Trusted contacts</button>
+      <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
       <div class="app-row">
-        <button class="btn btn-outline btn-install">📲 Install GoFair app</button>
-        <button class="btn btn-outline" data-enablepush="rider">🔔 Booking alerts</button>
+        <button class="btn btn-outline btn-install" data-i18n="home.install">📲 Install GoFair app</button>
+        <button class="btn btn-outline" data-enablepush="rider" data-i18n="home.alerts">🔔 Booking alerts</button>
       </div>
-      <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> 📶 Data saver (for weak or expensive internet)</label>
+      <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:10px;"><input type="checkbox" class="data-saver-toggle"> <span data-i18n="home.dataSaver">📶 Data saver (for weak or expensive internet)</span></label>
     </div>
 
     <div id="stepBookings" class="hidden">
@@ -345,7 +357,7 @@
       <div class="field-stack">
         <div class="field">
           <span class="dot pickup"></span>
-          <input id="pickupInput" placeholder="Pickup location" autocomplete="off">
+          <input id="pickupInput" placeholder="Pickup location" autocomplete="off" data-i18n-ph="plan.pickup">
           <div class="suggest-list hidden" id="suggestPickup"></div>
         </div>
         <div class="field" id="dropFieldWrap">
@@ -354,7 +366,7 @@
           <div class="suggest-list hidden" id="suggestDrop"></div>
         </div>
       </div>
-      <button class="btn-gps inline" data-gps="pickup" type="button">📍 Use my current location as pickup</button>
+      <button class="btn-gps inline" data-gps="pickup" type="button" data-i18n="plan.gpsPickup">📍 Use my current location as pickup</button>
       <div id="stopsList"></div>
       <button class="link-btn hidden" id="btnAddStop">+ Add a stop on the way</button>
       <div class="saved-row hidden" id="savedPlacesRow"></div>
@@ -373,7 +385,7 @@
         </div>
       </div>
       <div class="suggested-fare" id="suggestedFareNote">Set both points to see a suggested fare.</div>
-      <label class="sub" id="forSomeoneElseRow" style="display:flex;gap:8px;align-items:center;margin:12px 0 0;"><input type="checkbox" id="forSomeoneElse"> 👤 This ride is for someone else</label>
+      <label class="sub" id="forSomeoneElseRow" style="display:flex;gap:8px;align-items:center;margin:12px 0 0;"><input type="checkbox" id="forSomeoneElse"> <span data-i18n="plan.forSomeone">👤 This ride is for someone else</span></label>
       <div id="paxFields" class="field-stack hidden" style="margin-top:8px;">
         <div class="field"><input id="paxName" placeholder="Passenger's name"></div>
         <div class="field"><input id="paxPhone" type="tel" placeholder="Passenger's phone — they get the driver details and trip code"></div>
@@ -417,13 +429,13 @@
       <div class="seatbelt-banner hidden" id="seatbeltBanner"></div>
       <div class="trip-code-box hidden" id="tripCodeBox">
         <div class="code" id="tripCodeValue">----</div>
-        <div class="txt"><b>Your trip code.</b> Only give it to the driver once you're in the right car — check the plate first. The trip can't start without it.</div>
+        <div class="txt" data-i18n="trip.codeTxt"><b>Your trip code.</b> Only give it to the driver once you're in the right car — check the plate first. The trip can't start without it.</div>
       </div>
       <div class="contact-row">
-        <button class="btn btn-outline contact-btn" data-appcall="1">🎧 Call in app</button>
+        <button class="btn btn-outline contact-btn" data-appcall="1" data-i18n="trip.callApp">🎧 Call in app</button>
         <a class="btn btn-outline contact-btn" id="btnCallDriver" href="#">📞 Phone call</a>
         <button class="btn btn-outline contact-btn" id="btnMessageDriver">💬 Message</button>
-        <button class="btn btn-outline contact-btn" id="btnShareTripRider">📍 Share trip</button>
+        <button class="btn btn-outline contact-btn" id="btnShareTripRider" data-i18n="trip.share">📍 Share trip</button>
         <button class="btn btn-outline contact-btn" id="btnSafetyRider" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
       </div>
       <div class="rec-notice hidden" id="riderRecNotice"></div>
@@ -597,6 +609,9 @@
     <!-- Approved dashboard -->
     <div id="driverDashboard" class="hidden">
       <button class="online-switch on" id="onlineSwitch"></button>
+      <div id="selfieCheckCard" class="selfie-card hidden"></div>
+      <button class="btn btn-outline" id="btnDemandMap" style="margin-top:8px;" data-i18n="driver.demand">🔥 Show where customers are</button>
+      <div id="demandNote" class="sub hidden" style="margin:6px 2px 0;"></div>
       <div class="wallet-card">
         <div>
           <div class="wallet-label">Wallet balance</div>
@@ -653,7 +668,7 @@
       <div id="activeTripCard" class="hidden"></div>
 
       <div class="app-row" style="margin-top:12px;">
-        <button class="btn btn-primary" data-enablepush="driver">🔔 Ring even when GoFair is closed</button>
+        <button class="btn btn-primary" data-enablepush="driver" data-i18n="driver.ringClosed">🔔 Ring even when GoFair is closed</button>
         <button class="btn btn-outline btn-install">📲 Install GoFair app</button>
       </div>
       <div id="earningsCard" class="road-guide-card hidden"></div>
@@ -723,7 +738,7 @@
       <div id="driverTripsList" class="hidden" style="margin-bottom:14px;"></div>
 
       <div id="driverReqSectionTitle">
-        <h2 style="margin-top:18px;" id="driverReqHeading">Requests nearby</h2>
+        <h2 style="margin-top:18px;" id="driverReqHeading" data-i18n="driver.requests">Requests nearby</h2>
         <p class="sub" id="driverReqSubheading">Customers' proposed offers appear here live.</p>
         <label class="ring-row"><input type="checkbox" id="ringToggle" checked> 🔔 Ring my phone for new requests near me (keep GoFair open)</label>
       </div>
@@ -735,6 +750,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/i18n.js"></script>
 <style>
   .tabs{display:flex;gap:8px;margin-bottom:16px;}
   .tabs button{border:1px solid var(--line);background:#fff;padding:8px 16px;border-radius:999px;font-size:13px;font-weight:600;color:var(--ink-soft);cursor:pointer;font-family:inherit;}
@@ -777,6 +793,61 @@ let map, pickupMarker, dropMarker, driverMarker, routeLine;
 let pickup = null, drop = null;
 let currentFare = null, myRequestId = null, myThreads = {}; // rider's view of open threads by id
 let matchedInfo = null;
+// =================== Languages ===================
+// Words live in /i18n.js. Screen text follows the chosen language; spoken
+// alerts use it too when this phone has a voice for that language,
+// otherwise they are spoken in English.
+const I18N = window.GOFAIR_I18N || { en: {} };
+let LANG = (()=>{
+  try{ const s = localStorage.getItem('gofair_lang'); if (s && I18N[s]) return s; }catch(e){}
+  const nav = (navigator.language || 'en').slice(0,2).toLowerCase();
+  return I18N[nav] && ['fr','sw','rw'].includes(nav) ? nav : 'en';
+})();
+function trl(lang, key, vars){
+  const d = I18N[lang] || {};
+  const s = d[key] != null ? d[key] : (I18N.en[key] != null ? I18N.en[key] : key);
+  return String(s).replace(/\{(\w+)\}/g, (m, k)=>{
+    const v = vars ? vars[k] : null;
+    if (v == null) return '';
+    return typeof v === 'function' ? v(lang) : v;
+  });
+}
+function tx(key, vars){ return trl(LANG, key, vars); }
+function applyI18n(root){
+  root = root || document;
+  root.querySelectorAll('[data-i18n]').forEach(el=>{ el.innerHTML = tx(el.dataset.i18n); });
+  root.querySelectorAll('[data-i18n-ph]').forEach(el=>{ el.placeholder = tx(el.dataset.i18nPh); });
+  root.querySelectorAll('.lang-select').forEach(sel=>{
+    if (!sel.options.length) sel.innerHTML = Object.entries(I18N).map(([c, d])=>`<option value="${c}">${d._name || c}</option>`).join('');
+    sel.value = LANG;
+  });
+  document.documentElement.lang = LANG;
+  updateLangNote();
+}
+function voiceForLang(lang){
+  if (lang === 'en' || !('speechSynthesis' in window)) return null;
+  const code = ((I18N[lang] || {})._speech || lang).toLowerCase();
+  return speechSynthesis.getVoices().find(v=> v.lang.toLowerCase().replace('_','-').split('-')[0] === code) || null;
+}
+function updateLangNote(){
+  const n = document.querySelector('.lang-note'); if (!n) return;
+  if (LANG === 'en' || !('speechSynthesis' in window)){ n.classList.add('hidden'); return; }
+  const has = !!voiceForLang(LANG);
+  n.textContent = has ? `🔊 Spoken alerts: ${I18N[LANG]._name}` : `🔊 This phone has no ${I18N[LANG]._name} voice yet, so spoken alerts will be in English.`;
+  n.classList.remove('hidden');
+}
+function setLang(lang){
+  if (!I18N[lang]) return;
+  LANG = lang;
+  try{ localStorage.setItem('gofair_lang', lang); }catch(e){}
+  applyI18n();
+  try{ updateHello(); }catch(e){}
+  try{ if (typeof loadRiderCategories === 'function' && riderCategoriesList.length) renderCategoryGrid(); }catch(e){}
+  try{ if (typeof renderOnlineSwitch === 'function') renderOnlineSwitch(); }catch(e){}
+}
+document.addEventListener('change', (e)=>{ if (e.target.classList?.contains('lang-select')) setLang(e.target.value); });
+if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', updateLangNote);
+
 let role = 'rider';
 // First visit: a welcome screen asks for name and phone (pop-up boxes are
 // blocked in some in-app browsers, e.g. links opened from Facebook).
@@ -791,20 +862,22 @@ function showWelcome(){
   w.innerHTML = `<div class="w-inner">
     <div>
       <div class="w-brand">Go<span>Fair</span></div>
-      <div class="w-tag">Name your price.<br>Get where you're going.</div>
-      <p class="w-sub">Rides, deliveries, cargo and local services — you say what's fair, nearby drivers and providers respond.</p>
-      <div class="w-points"><span>🤝 You set the fare</span><span>🛡️ Verified drivers</span><span>🔊 Safety built in</span></div>
+      <div class="w-tag" data-i18n="welcome.tag">Name your price.<br>Get where you're going.</div>
+      <p class="w-sub" data-i18n="welcome.sub">Rides, deliveries, cargo and local services — you say what's fair, nearby drivers and providers respond.</p>
+      <div class="w-points"><span data-i18n="welcome.p1">🤝 You set the fare</span><span data-i18n="welcome.p2">🛡️ Verified drivers</span><span data-i18n="welcome.p3">🔊 Safety built in</span></div>
     </div>
     <form class="w-form" id="welcomeForm" autocomplete="on">
-      <label for="wName">Your name</label>
+      <div class="lang-row"><span>🗣️ <span data-i18n="lang.label">Language</span></span><select class="lang-select" aria-label="Language"></select></div>
+      <label for="wName" data-i18n="welcome.name">Your name</label>
       <input id="wName" name="name" autocomplete="given-name" placeholder="e.g. Amina" required>
-      <label for="wPhone">Phone number</label>
+      <label for="wPhone" data-i18n="welcome.phone">Phone number</label>
       <input id="wPhone" name="tel" type="tel" autocomplete="tel" placeholder="e.g. 0772 123 456" required>
-      <button class="btn btn-primary" type="submit" style="margin-top:4px;">Get started</button>
-      <p class="w-note">Your number lets drivers reach you and keeps your trip history.</p>
+      <button class="btn btn-primary" type="submit" style="margin-top:4px;" data-i18n="welcome.start">Get started</button>
+      <p class="w-note" data-i18n="welcome.note">Your number lets drivers reach you and keeps your trip history.</p>
     </form>
   </div>`;
   document.body.appendChild(w);
+  applyI18n(w);
   w.querySelector('#welcomeForm').onsubmit = (e)=>{
     e.preventDefault();
     const n = w.querySelector('#wName').value.trim(), p = w.querySelector('#wPhone').value.trim();
@@ -820,11 +893,11 @@ function showWelcome(){
 function updateHello(){
   const h = document.getElementById('helloTitle');
   let saved = null; try{ saved = localStorage.getItem('gofair_name'); }catch(e){}
-  if (h && saved) h.textContent = `Hi ${saved.split(' ')[0]} 👋 What do you need?`;
+  if (h) h.textContent = saved ? tx('home.hello', { name: saved.split(' ')[0] }) : tx('home.title');
 }
 function onReady(fn){ document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : setTimeout(fn, 0); }
 if (needsWelcome) onReady(showWelcome);
-onReady(updateHello);
+onReady(()=>{ applyI18n(); updateHello(); });
 let driverToken = localStorage.getItem('gofair_driver_token') || '';
 let myCountry = 'UG';
 let currentCurrency = 'UGX';
@@ -1071,12 +1144,15 @@ let selectedCategoryDef = null;
 async function loadRiderCategories(){
   try{ riderCategoriesList = (await (await fetch('/api/config/categories')).json()).categories || []; }
   catch(e){ riderCategoriesList = []; }
+  renderCategoryGrid();
+}
+function renderCategoryGrid(){
   const grid = document.getElementById('categoryGrid');
-  const hints = { ride:'Boda or car, now or later', delivery:'Send a parcel across town', household:'Plumbers, cleaners & more', waste:'Pick-up & recycling', gig:'Errands and odd jobs', cargo:'Trucks with space to spare', market:'Order from nearby shops' };
+  const has = k=> (I18N.en[k] != null);
   grid.innerHTML = riderCategoriesList.map(c => `
     <button class="category-card cat-${c.code}${c.code === 'ride' ? ' featured' : ''}" data-cat="${c.code}">
       <span class="cat-icon">${CATEGORY_ICONS[c.code] || '❓'}</span>
-      <span><span class="cat-label">${c.label}</span>${hints[c.code] ? `<span class="cat-hint">${hints[c.code]}</span>` : ''}</span>
+      <span><span class="cat-label">${has('cat.' + c.code) ? tx('cat.' + c.code) : c.label}</span>${has('hint.' + c.code) ? `<span class="cat-hint">${tx('hint.' + c.code)}</span>` : ''}</span>
     </button>
   `).join('');
   grid.querySelectorAll('.category-card').forEach(btn=>{
@@ -1143,7 +1219,7 @@ function selectCategory(code){
 
   // Title/subtitle
   document.getElementById('stepPlanTitle').textContent =
-    selectedCategoryDef.requiresVehicle || code==='ride' || code==='delivery' ? 'Where to?' : 'Where do you need this?';
+    selectedCategoryDef.requiresVehicle || code==='ride' || code==='delivery' ? tx('plan.title') : 'Where do you need this?';
   document.getElementById('stepPlanSub').textContent = 'Tap the map to drop a pin, or search below.';
 
   // Sub-type toggle, built fresh for this category
@@ -1170,7 +1246,7 @@ function selectCategory(code){
   // plumber visit or a rubbish collection the way there is for a ride.
   const isTwoLocation = ['ride','delivery','cargo'].includes(code);
   document.getElementById('dropFieldWrap').classList.toggle('hidden', !isTwoLocation);
-  document.getElementById('pickupInput').placeholder = isTwoLocation ? 'Pickup location' : 'Your location';
+  document.getElementById('pickupInput').placeholder = isTwoLocation ? tx('plan.pickup') : 'Your location';
 
   configureFareUIForSelection();
   clearStops();
@@ -1204,7 +1280,7 @@ function configureFareUIForSelection(){
   if (pricingModel === 'negotiate'){
     fareInput.disabled = false;
     document.getElementById('fareRowWrap').classList.remove('hidden');
-    btn.textContent = `Propose this ${selectedCategoryDef.negotiationLabel}`;
+    btn.textContent = selectedCategoryDef.negotiationLabel === 'fare' ? tx('plan.propose') : `Propose this ${selectedCategoryDef.negotiationLabel}`;
   } else if (pricingModel === 'fixed_by_provider'){
     document.getElementById('fareRowWrap').classList.add('hidden');
     document.getElementById('suggestedFareNote').textContent = "Providers set their own rate — you'll see it before confirming.";
@@ -1391,7 +1467,7 @@ function renderActiveTrip(info){
     <div class="sub2" style="margin-top:4px;">${phoneLine(info.counterpartPhone)}</div>
     ${info.bookedBy ? `<div class="pax-banner">Booked by ${escapeHtml(info.bookedBy.name || 'a customer')} · ${escapeHtml(prettyPhone(info.bookedBy.phone))} — the passenger has the trip code</div>` : ''}
     <div class="contact-row">
-      <button class="btn btn-outline contact-btn" data-appcall="1">🎧 Call in app</button>
+      <button class="btn btn-outline contact-btn" data-appcall="1" data-i18n="trip.callApp">🎧 Call in app</button>
       <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Phone call</a>
       <button class="btn btn-outline contact-btn" id="btnMessageRider">💬 Message</button>
       <button class="btn btn-outline contact-btn" id="btnSafetyDriver" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
@@ -1553,7 +1629,7 @@ socket.on('location:update', ({ lat, lng, from })=>{
 socket.on('trip:driverArrived', ({threadId})=>{
   if (!matchedInfo || matchedInfo.threadId !== threadId) return;
   document.getElementById('tripEta').textContent = 'Arrived';
-  speak(`Your driver has arrived. Check the number plate${matchedInfo.vehiclePlate ? ', ' + String(matchedInfo.vehiclePlate).split('').join(' ') : ''}, then give the driver your trip code.`);
+  say('voice.arrived', null, { en: `Your driver has arrived. Check the number plate${matchedInfo.vehiclePlate ? ', ' + String(matchedInfo.vehiclePlate).split('').join(' ') : ''}, then give the driver your trip code.` });
   document.getElementById('tripStatusText').innerHTML = `<b>${matchedInfo.counterpartName} has arrived</b> at the pickup point.`;
   toast('Your driver has arrived');
 });
@@ -1561,15 +1637,15 @@ socket.on('trip:driverArrived', ({threadId})=>{
 socket.on('trip:started', ({threadId, vehicleType})=>{
   if (role === 'driver'){
     if (vehicleType) RG.vehicleType = vehicleType;
-    speak(seatBeltMessage(vehicleType, true), { interrupt:true });
+    say(seatBeltKey(vehicleType, true), null, { interrupt:true });
     // Road guide comes on for the trip if the driver has used it before.
     try{ if (!RG.on && localStorage.getItem('gofair_road_guide') === '1') rgStart(); }catch(e){}
   }
   if (role === 'rider' && matchedInfo && matchedInfo.threadId === threadId){
     matchedInfo._started = true; lastEtaAt = 0; updateEta();
     shareTripWithContacts(threadId);
-    const msg = seatBeltMessage(vehicleType, false);
-    speak(msg, { interrupt:true });
+    const msg = LANG === 'en' ? seatBeltMessage(vehicleType, false) : tx(seatBeltKey(vehicleType, false));
+    say(seatBeltKey(vehicleType, false), null, { interrupt:true });
     const banner = document.getElementById('seatbeltBanner');
     banner.textContent = (vehicleType === 'motorcycle' ? '🪖 ' : '🔒 ') + msg.replace('Your trip has started. ', '');
     banner.classList.remove('hidden');
@@ -1587,13 +1663,13 @@ socket.on('trip:safetyCheck', ({threadId, minutes, emergencyNumber, supportPhone
   const m = document.createElement('div');
   m.className = 'safety-modal'; m.id = 'safetyCheckModal';
   m.innerHTML = `<div class="sheet">
-    <h3>Is everything okay?</h3>
-    <p>${reason === 'route' ? 'Your ride seems to be going a different way from your destination.' : `We noticed your ride hasn't moved for about ${minutes} minutes.`} If you need help, call now. If everything is fine, tap "I'm okay".</p>
-    ${emergencyNumber ? `<a class="btn btn-primary" style="background:var(--rust);" href="tel:${emergencyNumber}">🚨 Call emergency (${emergencyNumber})</a>` : ''}
+    <h3>${tx('safety.title')}</h3>
+    <p>${reason === 'route' ? tx('safety.route') : tx('safety.stopped', { m: minutes })} ${tx('safety.callNow')}</p>
+    ${emergencyNumber ? `<a class="btn btn-primary" style="background:var(--rust);" href="tel:${emergencyNumber}">${tx('safety.callEmergency', { n: emergencyNumber })}</a>` : ''}
     ${supportPhone ? `<a class="btn btn-outline" href="tel:${supportPhone}">📞 Call GoFair support</a>` : ''}
-    <button class="btn btn-outline" data-s="help" style="border-color:var(--rust);color:var(--rust);">I need help — alert GoFair</button>
+    <button class="btn btn-outline" data-s="help" style="border-color:var(--rust);color:var(--rust);">${tx('safety.help')}</button>
     ${recSupported() && !(REC.recorder && REC.recorder.state === 'recording') ? `<button class="btn btn-outline" data-s="rec">🎙️ Start recording audio</button>` : ''}
-    <button class="btn btn-primary" data-s="ok">I'm okay</button>
+    <button class="btn btn-primary" data-s="ok">${tx('safety.ok')}</button>
   </div>`;
   m.onclick = (e)=>{
     const s = e.target.dataset.s;
@@ -1662,21 +1738,36 @@ function pickVoice(){
 }
 if ('speechSynthesis' in window){ pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
 
-function speak(text, { interrupt = false } = {}){
+function speak(text, { interrupt = false, voice = null } = {}){
   if (!('speechSynthesis' in window) || !text) return false;
   try{
     if (interrupt) speechSynthesis.cancel();
     // Don't let alerts pile up: if two are already waiting, drop this one.
     if (!interrupt && speechSynthesis.pending && speechSynthesis.speaking) return false;
     const u = new SpeechSynthesisUtterance(text);
-    if (preferredVoice || pickVoice()) u.voice = preferredVoice;
-    u.lang = preferredVoice?.lang || 'en-GB';
+    if (voice){ u.voice = voice; u.lang = voice.lang; }
+    else {
+      if (preferredVoice || pickVoice()) u.voice = preferredVoice;
+      u.lang = preferredVoice?.lang || 'en-GB';
+    }
     u.rate = 0.95; u.pitch = 1; u.volume = 1;
     speechSynthesis.speak(u);
     return true;
   }catch(e){ return false; }
 }
 
+// Speak a translated line: in the chosen language when this phone has a
+// voice for it, otherwise in English (opts.en gives a fuller English line).
+function spokenLang(){ return voiceForLang(LANG) ? LANG : 'en'; }
+function say(key, vars, opts = {}){
+  const v = voiceForLang(LANG);
+  const text = v ? trl(LANG, key, vars) : (opts.en || trl('en', key, vars));
+  return speak(text, { interrupt: !!opts.interrupt, voice: v });
+}
+function seatBeltKey(vehicleType, forDriver){
+  const bike = vehicleType === 'motorcycle';
+  return forDriver ? (bike ? 'voice.driverBike' : 'voice.driverCar') : (bike ? 'voice.helmet' : 'voice.seatbeltCar');
+}
 // Seat belt / helmet reminder, spoken on both phones when the trip starts.
 function seatBeltMessage(vehicleType, forDriver){
   const bike = vehicleType === 'motorcycle';
@@ -1706,6 +1797,8 @@ const RG_RULES = {
   accident:       { within: 1200, cooldownMin: 20, say: p => `Accident reported ahead${distWords(p.d)}. Slow down and be careful.` },
   hazard:         { within: 900, cooldownMin: 20, say: p => `Roadblock or hazard reported ahead${distWords(p.d)}. Slow down.` }
 };
+const RG_KEYS = { school:'voice.school', hump:'voice.hump', speed_camera:'voice.camera', rail_crossing:'voice.rail', hospital:'voice.hospital', police_station:'voice.policeStation', place:'voice.approaching', police:'voice.police', accident:'voice.accident', hazard:'voice.hazard' };
+function rgText(p, lang){ return lang === 'en' ? RG_RULES[p.type].say(p) : trl(lang, RG_KEYS[p.type], { name: p.name || '' }); }
 const PLACE_RANGE = { city: 2000, town: 1500, suburb: 700, village: 700, hamlet: 400 };
 const RG_ICONS = { school:'🏫', hump:'〰️', speed_camera:'📷', rail_crossing:'🚆', hospital:'🏥', police_station:'🚓', place:'📍', police:'👮', accident:'💥', hazard:'🚧' };
 
@@ -1851,11 +1944,12 @@ function rgCheck(pos){
   candidates.sort((a, b)=> (b.live ? 1 : 0) - (a.live ? 1 : 0) || a.d - b.d);
   const next = candidates[0];
   if (next){
-    const text = RG_RULES[next.type].say(next);
+    const vl = spokenLang();
+    const text = rgText(next, vl);
     // Without a voice on this phone, still show the alert on screen.
-    if (speak(text) || !('speechSynthesis' in window)){
+    if (speak(text, { voice: voiceForLang(vl) }) || !('speechSynthesis' in window)){
       RG.announced.set(next.id, now);
-      rgShowAlert(RG_ICONS[next.type] || '⚠️', text);
+      rgShowAlert(RG_ICONS[next.type] || '⚠️', rgText(next, LANG));
       try{ navigator.vibrate && navigator.vibrate(150); }catch(e){}
     }
   }
@@ -1872,7 +1966,7 @@ function rgCheck(pos){
   if (RG.speedKmh > limit + 5 && now - RG.lastSpeedWarn > 120000 && document.getElementById('rgSpeedWarn')?.checked){
     RG.lastSpeedWarn = now;
     const t = nearSchool ? 'You are near a school. Please slow down.' : `You are driving at about ${Math.round(RG.speedKmh)} kilometres per hour. Please slow down.`;
-    speak(t); rgShowAlert('🐢', t);
+    say(nearSchool ? 'voice.schoolSlow' : 'voice.slowDown', null, { en: t }); rgShowAlert('🐢', LANG === 'en' ? t : tx(nearSchool ? 'voice.schoolSlow' : 'voice.slowDown'));
   }
 }
 
@@ -1899,7 +1993,7 @@ function rgStart(){
   RG.on = true;
   try{ localStorage.setItem('gofair_road_guide', '1'); }catch(e){}
   primeSpeech();
-  speak('Road guide is on. I will tell you about schools, speed humps, towns and police reports ahead.', { interrupt:true });
+  say('voice.roadOn', null, { interrupt:true });
   rgStatus('On · finding your location…');
   RG.watchId = navigator.geolocation.watchPosition(rgOnPosition,
     (err)=>{
@@ -2229,7 +2323,7 @@ function renderStops(){
   list.querySelectorAll('[data-rmstop]').forEach(b=> b.onclick = ()=>{ stops.splice(Number(b.dataset.rmstop), 1); afterStopsChanged(); });
   const add = document.getElementById('btnAddStop');
   add.classList.toggle('hidden', !stopsAllowed() || stops.length >= MAX_STOPS);
-  add.textContent = stops.length ? '+ Add another stop' : '+ Add a stop on the way';
+  add.textContent = stops.length ? '+ Add another stop' : tx('plan.addStop');
 }
 function afterStopsChanged(){ renderStops(); drawRouteLine(); recalcFare(); }
 document.getElementById('btnAddStop').onclick = ()=>{
@@ -2284,7 +2378,7 @@ function updateWhenUI(fromFareConfig){
   }
   t.min = toLocalInputValue(Date.now() + 25*60*1000);
   t.max = toLocalInputValue(Date.now() + 7*24*3600*1000);
-  if (bookLater) document.getElementById('btnRequest').textContent = '📅 Book this ride';
+  if (bookLater) document.getElementById('btnRequest').textContent = tx('plan.book');
   else if (wasLater !== bookLater || !fromFareConfig) { if (!fromFareConfig) configureFareUIForSelection(); }
 }
 document.querySelectorAll('#whenToggle [data-when]').forEach(b=> b.onclick = ()=>{ bookLater = b.dataset.when === 'later'; updateWhenUI(); });
@@ -2670,11 +2764,11 @@ function receiptHtml(rc, viewer){
   const other = viewer === 'driver' ? (rc.riderName || 'Customer') : (rc.driverName || 'Driver');
   const card = rc.paymentMethod === 'card';
   const headline = viewer === 'driver'
-    ? (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : `Collect ${cur} ${fmtUGX(rc.total)} from ${escapeHtml(other)}`)
-    : (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : `Please pay ${escapeHtml(other)} ${cur} ${fmtUGX(rc.total)}`);
+    ? (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.collect', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }))
+    : (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : tx('receipt.pay', { name: escapeHtml(other), amount: `${cur} ${fmtUGX(rc.total)}` }));
   const row = (k, v)=> v ? `<div class="rc-row"><span>${k}</span><span>${v}</span></div>` : '';
   return `<div class="receipt">
-    <div class="rc-label">${viewer === 'driver' ? 'Trip earnings' : 'Total to pay'}</div>
+    <div class="rc-label">${viewer === 'driver' ? tx('receipt.earnings') : tx('receipt.totalToPay')}</div>
     <div class="rc-total">${cur} ${fmtUGX(rc.total)}</div>
     <div class="rc-head">${headline}</div>
     <div class="route-lines" style="margin:10px 0;">
@@ -2718,8 +2812,9 @@ function showReceipt(rc, viewer, { speakIt = false } = {}){
   if (speakIt){
     const cur = rc.currency || currentCurrency;
     const amount = `${fmtUGX(rc.total)} ${cur === 'UGX' ? 'Uganda shillings' : cur === 'KES' ? 'Kenya shillings' : cur === 'ZMW' ? 'kwacha' : cur === 'MWK' ? 'kwacha' : cur === 'RWF' ? 'Rwanda francs' : cur === 'BWP' ? 'pula' : cur === 'USD' ? 'dollars' : cur === 'SSP' ? 'South Sudanese pounds' : cur}`;
-    if (viewer === 'rider') speak(rc.paymentMethod === 'card' ? `Trip complete. ${amount} was paid by card. Thank you for riding with GoFair.` : `Trip complete. Please pay ${rc.driverName || 'your driver'} ${amount}. Thank you for riding with GoFair.`, { interrupt:true });
-    else speak(rc.paymentMethod === 'card' ? `Trip complete. The customer paid ${amount} by card.` : `Trip complete. Please collect ${amount} from ${rc.riderName || 'the customer'}.`, { interrupt:true });
+    if (viewer === 'rider') say(rc.paymentMethod === 'card' ? 'voice.doneCard' : 'voice.donePay', { name: rc.driverName || 'your driver', amount }, { interrupt:true });
+    else if (rc.paymentMethod === 'card') speak(`Trip complete. The customer paid ${amount} by card.`, { interrupt:true });
+    else say('voice.collect', { name: rc.riderName || 'the customer', amount }, { interrupt:true });
   }
 }
 // History rows → receipts.
@@ -2800,7 +2895,9 @@ function startRequestRing(r){
   }, 2200);
   const label = (r.serviceCategory || 'ride') === 'ride' ? 'ride' : (r.serviceCategory === 'market' ? 'order' : 'request');
   const dist = r._distKm != null ? `, ${r._distKm < 1 ? 'less than a kilometre' : Math.round(r._distKm) + ' kilometres'} away` : '';
-  setTimeout(()=> speak(`New ${label}${dist}. ${r.pickupName ? 'Pickup at ' + r.pickupName + '.' : ''} Offer ${fmtUGX(r.proposedFare || 0)}.`), 900);
+  const enLine = `New ${label}${dist}. ${r.pickupName ? 'Pickup at ' + r.pickupName + '.' : ''} Offer ${fmtUGX(r.proposedFare || 0)}.`;
+  const distFn = r._distKm == null ? '' : (lang)=> r._distKm < 1 ? trl(lang, 'voice.distNear') : trl(lang, 'voice.distKm', { km: Math.round(r._distKm) });
+  setTimeout(()=> say('voice.newRequest', { dist: distFn, pickup: r.pickupName || '', fare: fmtUGX(r.proposedFare || 0) }, { en: enLine }), 900);
   if (document.hidden && 'Notification' in window && Notification.permission === 'granted'){
     try{ new Notification(`New GoFair ${label}`, { body: `${r.pickupName || 'Nearby'} · ${currentCurrency} ${fmtUGX(r.proposedFare || 0)}`, tag: r.id, requireInteraction: true }); }catch(e){}
   }
@@ -2959,7 +3056,7 @@ try{ driverOnline = localStorage.getItem('gofair_online') !== '0'; }catch(e){}
 function renderOnlineSwitch(){
   const b = document.getElementById('onlineSwitch'); if (!b) return;
   b.classList.toggle('on', driverOnline);
-  b.innerHTML = driverOnline ? '<span class="sw-dot"></span> Online — receiving requests' : '<span class="sw-dot"></span> Offline — not receiving requests';
+  b.innerHTML = '<span class="sw-dot"></span> ' + tx(driverOnline ? 'driver.online' : 'driver.offline');
 }
 document.getElementById('onlineSwitch').onclick = ()=>{
   driverOnline = !driverOnline;
@@ -2983,6 +3080,87 @@ async function loadEarnings(){
   }catch(err){}
 }
 socket.on('trip:tip', ({ message })=>{ toast(message); speak(message); loadEarnings(); });
+
+// =================== Weekly selfie check ===================
+function renderSelfieCheck(sc){
+  const card = document.getElementById('selfieCheckCard'); if (!card) return;
+  if (!sc || sc.disabled || !sc.due){ card.classList.add('hidden'); return; }
+  const by = new Date(sc.blockAt).toLocaleString([], { weekday:'short', hour:'2-digit', minute:'2-digit' });
+  card.classList.toggle('blocked', !!sc.blocked);
+  card.innerHTML = `<b>${sc.blocked ? '📸 Take your weekly selfie to get requests again' : '📸 Weekly selfie check is due'}</b>
+    <div class="sub" style="margin:0;">${sc.blocked ? 'You won\'t receive new requests until you take it.' : `Please take it before ${by} to keep receiving requests.`} It keeps customers safe by checking that the registered provider is the one working. Face the camera in good light, no sunglasses or helmet.</div>
+    <label class="upload-box">📷 Take selfie now<input type="file" accept="image/*" capture="user" id="weeklySelfieInput" hidden></label>`;
+  card.classList.remove('hidden');
+  card.querySelector('#weeklySelfieInput').onchange = (e)=> submitWeeklySelfie(e.target.files[0]);
+  if (sc.blocked){ driverRequests = {}; try{ renderDriverRequests(); stopRequestRing(); }catch(err){} }
+}
+function shrinkImage(file, maxSide = 900){
+  return new Promise((resolve, reject)=>{
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = ()=>{
+      const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = ()=>{ URL.revokeObjectURL(url); fileToBase64(file).then(resolve, reject); };
+    img.src = url;
+  });
+}
+async function submitWeeklySelfie(file){
+  if (!file) return;
+  const card = document.getElementById('selfieCheckCard');
+  try{
+    card.querySelector('.sub').textContent = 'Sending…';
+    const selfie = await shrinkImage(file);
+    const r = await (await fetch('/api/driver/selfie-check', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ selfie }) })).json();
+    if (r.error){ toast(r.error); renderSelfieCheck(await (await fetch('/api/driver/selfie-check', { headers:{ Authorization:`Bearer ${driverToken}` } })).json()); return; }
+    toast('Thanks — selfie received. You can keep receiving requests.');
+    renderSelfieCheck(r.status);
+  }catch(e){ toast('Could not send the selfie — check your internet and try again.'); }
+}
+socket.on('driver:selfieCheck', renderSelfieCheck);
+
+// =================== Demand map for providers ===================
+const DEMAND = { on:false, layer:null, timer:null };
+async function loadDemand(fit){
+  if (!DEMAND.on || !driverToken || !map) return;
+  try{
+    const d = await (await fetch('/api/driver/demand', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    if (!DEMAND.on) return;
+    if (DEMAND.layer) DEMAND.layer.remove();
+    DEMAND.layer = L.layerGroup().addTo(map);
+    const max = Math.max(1, ...((d.cells || []).map(c=> c.weight)));
+    (d.cells || []).forEach(c=>{
+      const k = c.weight / max;
+      const color = c.open ? '#C2410C' : (k > 0.5 ? '#E8590C' : '#F59F00');
+      L.circle([c.lat, c.lng], { radius: 220 + 260*k, color, weight: 1, fillColor: color, fillOpacity: 0.18 + 0.32*k })
+        .bindTooltip(c.open ? `${c.open} customer${c.open===1?'':'s'} waiting now` : 'Busy pickup area').addTo(DEMAND.layer);
+    });
+    const note = document.getElementById('demandNote');
+    note.innerHTML = (d.cells || []).length
+      ? `<span class="demand-key"><i style="background:#C2410C"></i>customers waiting now (${d.openNow})</span> · <span class="demand-key"><i style="background:#F59F00"></i>busy pickup spots ${d.basis === 'time' ? 'at this time of day' : ''} over the last 2 weeks</span>`
+      : 'No requests nearby yet. Busy spots will show here as GoFair gets used in your area.';
+    note.classList.remove('hidden');
+    if (fit && (d.cells || []).length && !(typeof currentThreadId !== 'undefined' && currentThreadId)){
+      try{ map.fitBounds(L.latLngBounds(d.cells.map(c=>[c.lat, c.lng])).pad(0.3), { maxZoom: 14 }); }catch(e){}
+    }
+  }catch(e){}
+}
+document.getElementById('btnDemandMap').onclick = ()=>{
+  DEMAND.on = !DEMAND.on;
+  const b = document.getElementById('btnDemandMap');
+  clearInterval(DEMAND.timer);
+  if (DEMAND.on){
+    b.textContent = '🔥 Hide customer map';
+    loadDemand(true);
+    DEMAND.timer = setInterval(()=> loadDemand(false), 60000);
+  } else {
+    b.innerHTML = tx('driver.demand');
+    if (DEMAND.layer){ DEMAND.layer.remove(); DEMAND.layer = null; }
+    document.getElementById('demandNote').classList.add('hidden');
+  }
+};
 socket.on('trip:lostItem', ({ message })=>{ toast(message); speak(message); });
 
 // =================== Phone verification (when SMS is set up) ===================

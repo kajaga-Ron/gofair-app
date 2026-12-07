@@ -67,6 +67,7 @@
       <button data-section="drivers" class="active">Driver applications</button>
       <button data-section="topups">Wallet top-ups</button>
       <button data-section="reports">Safety reports</button>
+      <button data-section="selfies">Selfie checks</button>
       <button data-section="rates">Rates &amp; commission</button>
     </div>
 
@@ -95,6 +96,19 @@
       <p class="sub">Complaints and safety concerns submitted directly from the app.</p>
       <div id="reportsList"></div>
       <div class="empty hidden" id="reportsEmpty">No open reports.</div>
+    </div>
+
+    <div id="selfiesSection" class="hidden">
+      <h1>Weekly selfie checks</h1>
+      <p class="sub">Every provider re-takes a selfie each week. Compare it with the selfie from registration. "Not the same person" pauses the account and moves it back to Driver applications → Pending.</p>
+      <div class="tabs" id="selfieTabs">
+        <button data-sstatus="pending" class="active">To check</button>
+        <button data-sstatus="ok">Same person</button>
+        <button data-sstatus="mismatch">Not the same</button>
+        <button data-sstatus="all">All</button>
+      </div>
+      <div id="selfieList"></div>
+      <div class="empty hidden" id="selfieEmpty">Nothing to check.</div>
     </div>
 
     <div id="ratesSection" class="hidden">
@@ -231,6 +245,8 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     document.getElementById('topupsSection').classList.toggle('hidden', section!=='topups');
     document.getElementById('reportsSection').classList.toggle('hidden', section!=='reports');
     document.getElementById('ratesSection').classList.toggle('hidden', section!=='rates');
+    document.getElementById('selfiesSection').classList.toggle('hidden', section!=='selfies');
+    if (section === 'selfies') loadSelfieChecks();
     if (section === 'topups') loadTopups();
     if (section === 'reports') loadReports();
     if (section === 'rates') loadRates();
@@ -319,6 +335,57 @@ async function loadRates(){
       loadRates();
     };
   });
+}
+
+let selfieStatus = 'pending';
+document.querySelectorAll('#selfieTabs button').forEach(b=> b.onclick = ()=>{
+  document.querySelectorAll('#selfieTabs button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); selfieStatus = b.dataset.sstatus; loadSelfieChecks();
+});
+async function loadAuthImage(img, url){
+  try{
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${adminToken}` } });
+    if (!res.ok) throw new Error('not found');
+    img.src = URL.createObjectURL(await res.blob());
+  }catch(e){ img.style.opacity = 0.2; }
+}
+async function loadSelfieChecks(){
+  const res = await fetch('/api/admin/selfie-checks?status=' + selfieStatus, { headers: { Authorization: `Bearer ${adminToken}` } });
+  const list = res.ok ? (await res.json()).checks || [] : [];
+  const wrap = document.getElementById('selfieList');
+  wrap.innerHTML = '';
+  document.getElementById('selfieEmpty').classList.toggle('hidden', list.length > 0);
+  list.forEach(c=>{
+    const card = document.createElement('div'); card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <div><div class="name">${escapeHtml(c.fullName)}</div>
+        <div class="meta">${escapeHtml(c.phone)} · ${escapeHtml(c.country)} · ${escapeHtml(c.serviceCategory)}${c.vehiclePlate ? ' · ' + escapeHtml(c.vehiclePlate) : ''} · taken ${new Date(c.createdAt).toLocaleString()}</div></div>
+        <span class="badge ${c.status === 'ok' ? 'approved' : c.status === 'mismatch' ? 'rejected' : 'pending'}">${c.status === 'ok' ? 'same person' : c.status === 'mismatch' ? 'not the same' : 'to check'}</span>
+      </div>
+      <div class="docs">
+        <div class="doc"><img class="doc-img reg"><span>At registration</span></div>
+        <div class="doc"><img class="doc-img now"><span>This week</span></div>
+      </div>
+      ${c.note ? `<div class="review-note">Note: ${escapeHtml(c.note)}</div>` : ''}
+      ${c.status === 'pending' ? `<div class="actions"><button class="btn-approve">Same person</button><button class="btn-reject">Not the same person</button></div>` : ''}`;
+    loadAuthImage(card.querySelector('.reg'), `/api/admin/drivers/${c.driverId}/document/selfie`);
+    loadAuthImage(card.querySelector('.now'), `/api/admin/selfie-checks/${c.id}/photo`);
+    if (c.status === 'pending'){
+      card.querySelector('.btn-approve').onclick = ()=> reviewSelfie(c.id, 'ok');
+      card.querySelector('.btn-reject').onclick = ()=>{
+        const note = prompt('Reason (shown to the provider):', "Your weekly selfie didn't match your registration photo. Your account is paused while GoFair checks it.");
+        if (note === null) return;
+        reviewSelfie(c.id, 'mismatch', note);
+      };
+    }
+    wrap.appendChild(card);
+  });
+}
+async function reviewSelfie(id, decision, note){
+  const res = await fetch(`/api/admin/selfie-checks/${id}/review`, { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${adminToken}` }, body: JSON.stringify({ decision, note }) });
+  if (!res.ok){ alert('Action failed — your session may have expired.'); return; }
+  loadSelfieChecks();
 }
 
 async function loadReports(){

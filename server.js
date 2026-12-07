@@ -33,6 +33,7 @@ const roadguide = require('./roadguide');
 const extras = require('./extras');
 const bookings = require('./bookings');
 const push = require('./push');
+const selfiecheck = require('./selfiecheck');
 const auth = require('./auth');
 const sms = require('./sms');
 
@@ -269,6 +270,75 @@ app.get('/api/driver/earnings', requireDriver, async (req, res) => {
     out[k] = { trips: r.trips, fares: Number(r.fares), commission: Number(r.commission), tips: Number(r.tips), net: Number(r.fares) - Number(r.commission) + Number(r.tips) };
   }
   res.json(out);
+});
+
+// ---------------- Demand map for providers ----------------
+// Where customers are asking for this provider's service: open requests
+// right now, plus pickups from the last 14 days around this time of day.
+// Points are grouped into ~500 m squares so no customer's exact spot is shown.
+app.get('/api/driver/demand', requireDriver, async (req, res) => {
+  const d = req.driver;
+  const offerings = await drivers.getAllOfferings(d).catch(() => [{ category: d.serviceCategory || 'ride' }]);
+  const cats = [...new Set(offerings.map(o => o.category))];
+  const cell = 0.005; // about 500 m
+  const cells = new Map();
+  const add = (lat, lng, w, live) => {
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const key = Math.floor(lat / cell) + ':' + Math.floor(lng / cell);
+    const c = cells.get(key) || { lat: (Math.floor(lat / cell) + 0.5) * cell, lng: (Math.floor(lng / cell) + 0.5) * cell, weight: 0, open: 0 };
+    c.weight += w; if (live) c.open += 1;
+    cells.set(key, c);
+  };
+  for (const r of requests.values()) {
+    if (r.status === 'open' && r.country === d.country && cats.includes(r.serviceCategory || 'ride') && r.pickup) add(Number(r.pickup.lat), Number(r.pickup.lng), 3, true);
+  }
+  const since = Date.now() - 14 * 86400000;
+  const { rows } = await pool.query(
+    `SELECT pickup_lat, pickup_lng, created_at FROM trips
+     WHERE country = $1 AND service_category = ANY($2) AND created_at >= $3 AND pickup_lat IS NOT NULL
+     ORDER BY created_at DESC LIMIT 5000`, [d.country, cats, since]).catch(() => ({ rows: [] }));
+  const tz = config.getCountry(d.country).timezone || 'Africa/Kampala';
+  const hourFmt = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hour12: false });
+  const nowHour = localHour(d.country);
+  const nearHour = rows.filter(t => { const h = parseInt(hourFmt.format(new Date(Number(t.created_at))), 10) % 24; const diff = Math.abs(h - nowHour); return Math.min(diff, 24 - diff) <= 1; });
+  const useRows = nearHour.length >= 5 ? nearHour : rows;
+  useRows.forEach(t => add(Number(t.pickup_lat), Number(t.pickup_lng), 1, false));
+  const list = [...cells.values()].sort((a, b) => b.weight - a.weight).slice(0, 60);
+  res.json({ cells: list, basis: nearHour.length >= 5 ? 'time' : 'all', openNow: list.reduce((n, c) => n + c.open, 0), trips: useRows.length });
+});
+
+// ---------------- Weekly selfie check ----------------
+app.get('/api/driver/selfie-check', requireDriver, async (req, res) => {
+  res.json(await selfiecheck.statusFor(req.driver) || { disabled: true });
+});
+app.post('/api/driver/selfie-check', requireDriver, async (req, res) => {
+  const r = await selfiecheck.submit(req.driver.id, req.body?.selfie).catch(() => ({ error: 'Could not save the selfie.' }));
+  if (r.error) return res.status(400).json(r);
+  // Let them straight back in to receive requests.
+  const sid = driverSocketsByDriverId.get(req.driver.id);
+  if (sid) await admitDriverIfEligible(sid, req.driver).catch(() => {});
+  res.json({ ok: true, status: await selfiecheck.statusFor(req.driver) });
+});
+app.get('/api/admin/selfie-checks', requireAdmin, async (req, res) => {
+  res.json({ checks: await selfiecheck.listForAdmin(req.query.status || 'pending') });
+});
+app.get('/api/admin/selfie-checks/:id/photo', requireAdmin, async (req, res) => {
+  const data = await selfiecheck.getPhoto(req.params.id);
+  const m = /^data:([^;]+);base64,(.+)$/.exec(data || '');
+  if (!m) return res.status(404).end();
+  res.set('Content-Type', m[1]); res.send(Buffer.from(m[2], 'base64'));
+});
+app.post('/api/admin/selfie-checks/:id/review', requireAdmin, async (req, res) => {
+  const { decision, note } = req.body || {};
+  const r = await selfiecheck.review(req.params.id, decision, note);
+  if (r.error) return res.status(404).json(r);
+  if (r.status === 'mismatch') {
+    // Pause the account: back to review, with the reason shown to the provider.
+    const result = await drivers.setStatus(r.driverId, 'pending', note || "Your weekly selfie didn't match your registration photo. Your account is paused while GoFair checks it.");
+    const sid = driverSocketsByDriverId.get(r.driverId);
+    if (sid && result.driver) await admitDriverIfEligible(sid, result.driver).catch(() => {});
+  }
+  res.json(r);
 });
 
 // ---------------- Driver referral programme ----------------
@@ -1136,6 +1206,7 @@ async function admitDriverIfEligible(socketId, driver) {
   socket.data.country = driver.country;
 
   if (driver.status !== 'approved') {
+    for (const room of [...socket.rooms]) if (room.startsWith('driver:')) socket.leave(room);
     socket.emit('driver:status', { status: driver.status, reviewNote: driver.reviewNote, serviceCategory: driver.serviceCategory });
     return;
   }
@@ -1153,6 +1224,14 @@ async function admitDriverIfEligible(socketId, driver) {
   const eligibleOfferings = offerings.filter(o => drivers.hasSufficientBalance(driver, o.category));
   if (!eligibleOfferings.length) return; // approved, but not funded for anything they're registered to offer yet
   if (socket.data.offline) return; // provider switched themselves offline — no requests until they switch back
+
+  // Weekly selfie check: remind when due; pause new requests once overdue.
+  const sc = await selfiecheck.statusFor(driver).catch(() => null);
+  if (sc) socket.emit('driver:selfieCheck', sc);
+  if (sc && sc.blocked) {
+    for (const room of [...socket.rooms]) if (room.startsWith('driver:')) socket.leave(room);
+    return;
+  }
 
   const open = [];
   for (const o of eligibleOfferings) {
@@ -1928,6 +2007,7 @@ initSchema()
   .then(() => bookings.initBookingsSchema())
   .then(() => auth.initAuth())
   .then(() => push.initPush().catch(e => console.warn('Push notifications unavailable:', e.message)))
+  .then(() => selfiecheck.initSelfieChecks())
   .then(() => {
     server.listen(PORT, () => console.log(`GoFair server listening on port ${PORT}`));
   })
