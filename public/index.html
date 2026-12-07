@@ -169,6 +169,34 @@
   .code-entry{display:flex;gap:8px;margin-top:10px;}
   .code-entry input{flex:1;font-size:22px;letter-spacing:.3em;text-align:center;border:1.5px solid var(--line);border-radius:10px;padding:8px;font-family:inherit;}
   .map-lite{background:#E8E4DA !important;}
+  .req-card.ringing{border:2px solid var(--amber);box-shadow:0 0 0 4px rgba(242,169,59,.25);animation:reqpulse 1.1s ease-in-out infinite;}
+  @keyframes reqpulse{50%{box-shadow:0 0 0 9px rgba(242,169,59,.08);}}
+  .req-near{display:inline-block;font-size:12px;font-weight:800;color:var(--teal);margin-left:6px;}
+  .ring-row{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-soft);margin:4px 0 8px;}
+  .phone-line{display:inline-block;margin-top:3px;font-weight:800;font-size:13.5px;color:var(--teal);text-decoration:none;}
+  .call-screen{position:fixed;inset:0;z-index:9800;background:linear-gradient(180deg,#1C1F26 0%,#2B2F38 100%);display:flex;align-items:center;justify-content:center;color:#fff;}
+  .call-inner{text-align:center;padding:24px;width:100%;max-width:420px;}
+  .call-avatar{width:96px;height:96px;border-radius:50%;background:var(--amber);color:var(--asphalt);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:900;margin:0 auto 16px;}
+  .call-name{font-size:22px;font-weight:800;}
+  .call-status{color:#B9BCC4;margin:6px 0 34px;font-size:15px;}
+  .call-actions{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;}
+  .call-btn{border:none;border-radius:999px;padding:14px 22px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit;background:#3A3F4A;color:#fff;min-width:110px;}
+  .call-btn.ok{background:#2F9E6A;} .call-btn.end{background:#D64545;}
+  .receipt .rc-label{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);}
+  .receipt .rc-total{font-size:38px;font-weight:900;letter-spacing:-0.02em;margin:2px 0;font-variant-numeric:tabular-nums;}
+  .receipt .rc-head{background:#FFF6E5;border:1.5px solid var(--amber);border-radius:12px;padding:10px 12px;font-weight:800;font-size:14.5px;}
+  .receipt .rc-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px;}
+  .receipt .rc-row span:first-child{color:var(--ink-soft);}
+  .receipt .rc-row span:last-child{text-align:right;}
+  .history-sum{background:var(--asphalt);color:var(--paper);border-radius:12px;padding:10px 12px;font-size:13px;margin-bottom:10px;}
+  .history-sum b{color:var(--amber);}
+  .history-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:8px;cursor:pointer;}
+  .history-card:hover{border-color:var(--amber);}
+  .history-card .hc-top{display:flex;justify-content:space-between;gap:8px;font-size:13.5px;}
+  .history-card .hc-top span{font-weight:800;color:var(--amber-deep);}
+  .history-card .hc-cancel{color:var(--rust) !important;}
+  .history-card .hc-route{font-size:13px;margin-top:3px;}
+  .history-card .hc-sub{font-size:12px;color:var(--ink-soft);margin-top:2px;}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -355,7 +383,7 @@
     <div id="stepTrip" class="hidden">
       <div class="status-row">
         <div class="avatar" id="tripAvatar">–</div>
-        <div><div class="status-title" id="tripDriverName">–</div><div class="status-sub" id="tripCarInfo">Fare agreed at <span id="tripFareVal"></span></div></div>
+        <div><div class="status-title" id="tripDriverName">–</div><div class="status-sub" id="tripCarInfo">Fare agreed at <span id="tripFareVal"></span></div><div id="tripDriverPhone"></div></div>
         <div class="eta-chip" id="tripEta">on the way</div>
       </div>
       <div class="seatbelt-banner hidden" id="seatbeltBanner"></div>
@@ -364,7 +392,8 @@
         <div class="txt"><b>Your trip code.</b> Only give it to the driver once you're in the right car — check the plate first. The trip can't start without it.</div>
       </div>
       <div class="contact-row">
-        <a class="btn btn-outline contact-btn" id="btnCallDriver" href="#">📞 Call driver</a>
+        <button class="btn btn-outline contact-btn" data-appcall="1">🎧 Call in app</button>
+        <a class="btn btn-outline contact-btn" id="btnCallDriver" href="#">📞 Phone call</a>
         <button class="btn btn-outline contact-btn" id="btnMessageDriver">💬 Message</button>
         <button class="btn btn-outline contact-btn" id="btnShareTripRider">📍 Share trip</button>
         <button class="btn btn-outline contact-btn" id="btnSafetyRider" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
@@ -405,7 +434,7 @@
 
     <div id="stepDone" class="hidden">
       <h2>Trip complete</h2>
-      <p class="sub">You paid the agreed fare — no surge, no surprises.</p>
+      <p class="sub">The agreed fare — no surge, no surprises. Your receipt is saved under My trips.</p>
       <div class="fare-shown" id="doneFareShown" style="text-align:left;margin:10px 0 4px;"></div>
       <div id="ratingWidget">
         <p class="sub" style="margin-bottom:6px;">Rate your driver</p>
@@ -662,6 +691,7 @@
       <div id="driverReqSectionTitle">
         <h2 style="margin-top:18px;" id="driverReqHeading">Requests nearby</h2>
         <p class="sub" id="driverReqSubheading">Customers' proposed offers appear here live.</p>
+        <label class="ring-row"><input type="checkbox" id="ringToggle" checked> 🔔 Ring my phone for new requests near me (keep GoFair open)</label>
       </div>
       <div id="driverReqList"></div>
       <div class="empty-note" id="driverEmpty">No requests right now — new offers appear here the moment a rider posts one, from any device.</div>
@@ -979,16 +1009,8 @@ document.getElementById('btnShowMyTrips').onclick = async ()=>{
   try{
     const res = await fetch(`/api/rider/trips?phone=${encodeURIComponent(myPhone)}`);
     const data = await res.json();
-    if (!data.trips.length){ list.innerHTML = '<p class="sub">No trips yet.</p>'; return; }
-    list.innerHTML = data.trips.map(t => `
-      <div class="listing-card" style="cursor:default;">
-        <div class="listing-info">
-          <div class="listing-name">${t.service_category.charAt(0).toUpperCase()+t.service_category.slice(1)} ${t.status==='cancelled'?'(cancelled)':''}</div>
-          <div class="listing-shop">${t.driver_name || 'Unknown provider'} · ${new Date(Number(t.ended_at)).toLocaleDateString()}</div>
-        </div>
-        <div class="listing-price">${t.currency||''} ${t.final_price?fmtUGX(t.final_price):'—'}${t.rating_stars?`<br><span style="font-weight:400;font-size:11.5px;">${'★'.repeat(t.rating_stars)}</span>`:''}</div>
-      </div>
-    `).join('');
+    list.innerHTML = tripHistoryHtml(data.trips, 'rider') + (data.trips.length ? '<p class="sub" style="margin-top:6px;">Tap a trip to see its receipt.</p>' : '');
+    wireHistory(list, data.trips, 'rider');
   }catch(e){ list.innerHTML = '<p class="sub">Could not load your trips.</p>'; }
 };
 document.getElementById('btnBackFromMyTrips').onclick = ()=> showStep('stepCategoryPicker');
@@ -1275,6 +1297,7 @@ socket.on('ride:matched', (info)=>{
       codeBox.classList.remove('hidden');
     } else codeBox.classList.add('hidden');
     document.getElementById('btnCallDriver').href = info.counterpartPhone ? `tel:${info.counterpartPhone}` : '#';
+    document.getElementById('tripDriverPhone').innerHTML = phoneLine(info.counterpartPhone);
     document.getElementById('riderChatMessages').innerHTML = '';
     document.getElementById('riderChatPanel').classList.add('hidden');
     document.getElementById('btnPayByCard').classList.toggle('hidden', gettingPaid); // can't "pay" through the app when you're the one being paid
@@ -1287,6 +1310,12 @@ socket.on('ride:matched', (info)=>{
     renderDriverRequests();
     spawnRiderOnMap(info.pickup);
     if (info.drop) previewRouteOnMap(info.pickup, info.drop, true, info.stops);
+    stopRequestRing();
+    // Shop orders and booked trips arrive already matched — ring so the provider notices.
+    if (info.orderDetail || info.fromBooking){
+      if (RING.on){ ringBurst(); setTimeout(ringBurst, 2200); setTimeout(ringBurst, 4400); }
+      speak(info.orderDetail ? `New order from ${info.counterpartName || 'a customer'}: ${info.orderDetail}.` : `Your booked trip with ${info.counterpartName || 'the customer'} is starting. Head to the pickup.`);
+    }
   }
 });
 let currentDriverTrip = null;
@@ -1306,8 +1335,10 @@ function renderActiveTrip(info){
       ${info.pickup ? `<a class="link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${info.pickup[0]},${info.pickup[1]}">🧭 Navigate to pickup</a>` : ''}
       ${info.drop ? `<a class="link-btn" target="_blank" rel="noopener" href="${gmapsDirLink(info.drop, info.stops)}">🧭 Navigate to destination${(info.stops||[]).length ? ' (with stops)' : ''}</a>` : ''}
     </div>
+    <div class="sub2" style="margin-top:4px;">${phoneLine(info.counterpartPhone)}</div>
     <div class="contact-row">
-      <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Call rider</a>
+      <button class="btn btn-outline contact-btn" data-appcall="1">🎧 Call in app</button>
+      <a class="btn btn-outline contact-btn" href="${info.counterpartPhone ? 'tel:'+info.counterpartPhone : '#'}">📞 Phone call</a>
       <button class="btn btn-outline contact-btn" id="btnMessageRider">💬 Message</button>
       <button class="btn btn-outline contact-btn" id="btnSafetyDriver" style="border-color:var(--rust);color:var(--rust);">🆘 Safety</button>
     </div>
@@ -2398,6 +2429,350 @@ document.getElementById('regCountry').addEventListener('change', (e)=>{
 });
 populateRiderCountry();
 
+// =================== Phone numbers, in-app calls, receipts ===================
+function prettyPhone(p){
+  const d = String(p || '').replace(/[^\d+]/g, '');
+  if (!d) return '';
+  return d.replace(/^(\+?\d{3,4})(\d{3})(\d{3})(\d*)$/, (m,a,b,c,e)=>[a,b,c,e].filter(Boolean).join(' '));
+}
+function phoneLine(phone){
+  return phone ? `<a class="phone-line" href="tel:${encodeURIComponent(phone)}">📱 ${escapeHtml(prettyPhone(phone))}</a>` : '';
+}
+
+// ---- In-app voice call (WebRTC, phone to phone) ----
+const CALL = { pc:null, stream:null, threadId:null, state:'idle', timer:null, startedAt:0, ringTimer:null, ringtone:null, peerName:'', peerPhone:'', muted:false, pendingCandidates:[] };
+async function iceServers(){
+  const cfg = await loadSupportConfig();
+  return (cfg && cfg.iceServers) || [{ urls: 'stun:stun.l.google.com:19302' }];
+}
+function callUI(){
+  let m = document.getElementById('callScreen');
+  if (!m){
+    m = document.createElement('div'); m.id = 'callScreen'; m.className = 'call-screen hidden';
+    m.innerHTML = `<div class="call-inner">
+      <div class="call-avatar" id="callAvatar">–</div>
+      <div class="call-name" id="callName"></div>
+      <div class="call-status" id="callStatus"></div>
+      <div class="call-actions" id="callActions"></div>
+      <audio id="callAudio" autoplay playsinline></audio>
+    </div>`;
+    document.body.appendChild(m);
+  }
+  return m;
+}
+function setCallScreen(status, actions){
+  const m = callUI();
+  m.classList.remove('hidden');
+  document.getElementById('callAvatar').textContent = initials(CALL.peerName || '?');
+  document.getElementById('callName').textContent = CALL.peerName || '';
+  document.getElementById('callStatus').innerHTML = status;
+  const a = document.getElementById('callActions');
+  a.innerHTML = actions.map(x=>`<button class="call-btn ${x.cls}" data-call="${x.id}">${x.label}</button>`).join('');
+  a.querySelectorAll('[data-call]').forEach(b=> b.onclick = ()=> callAction(b.dataset.call));
+}
+function ring(on){
+  clearInterval(CALL.ringtone);
+  if (!on) return;
+  const beep = ()=>{
+    try{
+      const ctx = CALL.audioCtx || (CALL.audioCtx = new (window.AudioContext || window.webkitAudioContext)());
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 440; g.gain.value = 0.12; o.connect(g); g.connect(ctx.destination);
+      o.start(); setTimeout(()=>{ o.frequency.value = 480; }, 400); setTimeout(()=> o.stop(), 900);
+    }catch(e){}
+    try{ navigator.vibrate && navigator.vibrate([400,200,400]); }catch(e){}
+  };
+  beep(); CALL.ringtone = setInterval(beep, 2500);
+}
+async function makePeer(threadId){
+  const pc = new RTCPeerConnection({ iceServers: await iceServers() });
+  pc.onicecandidate = e=>{ if (e.candidate) socket.emit('call:signal', { threadId, data: { candidate: e.candidate } }); };
+  pc.ontrack = e=>{ const a = document.getElementById('callAudio'); a.srcObject = e.streams[0]; a.play?.().catch(()=>{}); };
+  pc.onconnectionstatechange = ()=>{
+    if (pc.connectionState === 'connected') onCallConnected();
+    if (pc.connectionState === 'failed') callFailed();
+  };
+  CALL.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true, autoGainControl:true } });
+  CALL.stream.getTracks().forEach(t=> pc.addTrack(t, CALL.stream));
+  CALL.pc = pc;
+  return pc;
+}
+function peerInfo(){
+  if (role === 'rider' && matchedInfo) return { threadId: matchedInfo.threadId, name: matchedInfo.counterpartName, phone: matchedInfo.counterpartPhone };
+  if (role === 'driver' && currentDriverTrip) return { threadId: currentDriverTrip.threadId, name: currentDriverTrip.counterpartName, phone: currentDriverTrip.counterpartPhone };
+  return null;
+}
+async function startAppCall(){
+  const p = peerInfo();
+  if (!p){ toast('Calls work once you are matched on a trip'); return; }
+  if (!window.RTCPeerConnection || !navigator.mediaDevices?.getUserMedia){ toast('This browser cannot make app calls — use the phone call button'); return; }
+  if (CALL.state !== 'idle') return;
+  Object.assign(CALL, { threadId: p.threadId, peerName: p.name, peerPhone: p.phone, state:'calling', muted:false, pendingCandidates:[] });
+  setCallScreen('Calling…', [{ id:'hangup', label:'End', cls:'end' }]);
+  socket.emit('call:invite', { threadId: p.threadId }, (res)=>{
+    if (res?.error){
+      const offline = res.error === 'offline';
+      setCallScreen(offline ? `${escapeHtml(p.name || 'They')} ${offline ? "isn't online in GoFair right now." : ''}` : escapeHtml(res.error),
+        [...(p.phone ? [{ id:'phone', label:'📞 Call by phone', cls:'ok' }] : []), { id:'close', label:'Close', cls:'end' }]);
+      CALL.state = 'idle';
+      return;
+    }
+    CALL.ringTimer = setTimeout(()=>{ if (CALL.state === 'calling'){ socket.emit('call:end', { threadId: CALL.threadId }); endCall('No answer'); } }, 40000);
+  });
+}
+socket.on('call:incoming', ({ threadId, name })=>{
+  if (CALL.state !== 'idle'){ socket.emit('call:decline', { threadId }); return; }
+  const p = peerInfo();
+  Object.assign(CALL, { threadId, peerName: name || p?.name || 'GoFair call', peerPhone: p?.phone, state:'ringing', muted:false, pendingCandidates:[] });
+  setCallScreen('Incoming GoFair call…', [{ id:'decline', label:'Decline', cls:'end' }, { id:'answer', label:'Answer', cls:'ok' }]);
+  ring(true);
+  CALL.ringTimer = setTimeout(()=>{ if (CALL.state === 'ringing'){ endCall('Missed call'); } }, 40000);
+});
+socket.on('call:accept', async ({ threadId })=>{
+  if (CALL.threadId !== threadId || CALL.state !== 'calling') return;
+  clearTimeout(CALL.ringTimer);
+  CALL.state = 'connecting';
+  setCallScreen('Connecting…', [{ id:'mute', label:'Mute', cls:'' }, { id:'hangup', label:'End', cls:'end' }]);
+  try{
+    const pc = await makePeer(threadId);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit('call:signal', { threadId, data: { sdp: pc.localDescription } });
+  }catch(e){ endCall('Microphone permission is needed for calls'); socket.emit('call:end', { threadId }); }
+});
+socket.on('call:signal', async ({ threadId, data })=>{
+  if (CALL.threadId !== threadId) return;
+  try{
+    if (data.sdp){
+      if (!CALL.pc) await makePeer(threadId);
+      await CALL.pc.setRemoteDescription(data.sdp);
+      for (const c of CALL.pendingCandidates) await CALL.pc.addIceCandidate(c).catch(()=>{});
+      CALL.pendingCandidates = [];
+      if (data.sdp.type === 'offer'){
+        const answer = await CALL.pc.createAnswer();
+        await CALL.pc.setLocalDescription(answer);
+        socket.emit('call:signal', { threadId, data: { sdp: CALL.pc.localDescription } });
+      }
+    } else if (data.candidate){
+      if (CALL.pc && CALL.pc.remoteDescription) await CALL.pc.addIceCandidate(data.candidate).catch(()=>{});
+      else CALL.pendingCandidates.push(data.candidate);
+    }
+  }catch(e){ callFailed(); }
+});
+socket.on('call:decline', ({ threadId })=>{ if (CALL.threadId === threadId) endCall('Call declined'); });
+socket.on('call:end', ({ threadId })=>{ if (CALL.threadId === threadId) endCall('Call ended'); });
+
+function onCallConnected(){
+  if (CALL.state === 'connected') return;
+  CALL.state = 'connected'; CALL.startedAt = Date.now();
+  ring(false);
+  const tick = ()=>{ const s = Math.round((Date.now()-CALL.startedAt)/1000); const el = document.getElementById('callStatus'); if (el) el.textContent = `Connected · ${fmtClock(s)}`; };
+  setCallScreen('Connected · 00:00', [{ id:'mute', label: CALL.muted ? 'Unmute' : 'Mute', cls:'' }, { id:'hangup', label:'End', cls:'end' }]);
+  CALL.timer = setInterval(tick, 1000);
+}
+function callFailed(){
+  if (CALL.state === 'idle') return;
+  const phone = CALL.peerPhone;
+  cleanupCall();
+  setCallScreen('Could not connect through the app on this network.', [...(phone ? [{ id:'phone', label:'📞 Call by phone instead', cls:'ok' }] : []), { id:'close', label:'Close', cls:'end' }]);
+  CALL.peerPhone = phone;
+}
+function cleanupCall(){
+  ring(false); clearTimeout(CALL.ringTimer); clearInterval(CALL.timer);
+  try{ CALL.pc && CALL.pc.close(); }catch(e){}
+  try{ CALL.stream && CALL.stream.getTracks().forEach(t=>t.stop()); }catch(e){}
+  CALL.pc = null; CALL.stream = null; CALL.state = 'idle';
+}
+function endCall(message){
+  cleanupCall();
+  if (message){ setCallScreen(escapeHtml(message), [{ id:'close', label:'Close', cls:'' }]); setTimeout(()=>{ if (CALL.state === 'idle') callUI().classList.add('hidden'); }, 2500); }
+  else callUI().classList.add('hidden');
+}
+async function callAction(id){
+  if (id === 'answer'){
+    ring(false); clearTimeout(CALL.ringTimer);
+    CALL.state = 'connecting';
+    setCallScreen('Connecting…', [{ id:'mute', label:'Mute', cls:'' }, { id:'hangup', label:'End', cls:'end' }]);
+    try{ await makePeer(CALL.threadId); socket.emit('call:accept', { threadId: CALL.threadId }); }
+    catch(e){ socket.emit('call:decline', { threadId: CALL.threadId }); endCall('Microphone permission is needed to answer'); }
+  }
+  if (id === 'decline'){ socket.emit('call:decline', { threadId: CALL.threadId }); endCall(); }
+  if (id === 'hangup'){ socket.emit('call:end', { threadId: CALL.threadId }); endCall('Call ended'); }
+  if (id === 'mute' && CALL.stream){
+    CALL.muted = !CALL.muted; CALL.stream.getAudioTracks().forEach(t=> t.enabled = !CALL.muted);
+    const b = document.querySelector('[data-call="mute"]'); if (b) b.textContent = CALL.muted ? 'Unmute' : 'Mute';
+  }
+  if (id === 'phone' && CALL.peerPhone){ window.location.href = `tel:${CALL.peerPhone}`; }
+  if (id === 'close'){ callUI().classList.add('hidden'); }
+}
+document.addEventListener('click', (e)=>{ if (e.target.closest?.('[data-appcall]')) startAppCall(); });
+
+// ---- Trip receipt (both sides) ----
+function receiptHtml(rc, viewer){
+  const cur = rc.currency || currentCurrency;
+  const when = rc.endedAt ? new Date(Number(rc.endedAt)).toLocaleString([], { weekday:'short', day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+  const other = viewer === 'driver' ? (rc.riderName || 'Customer') : (rc.driverName || 'Driver');
+  const card = rc.paymentMethod === 'card';
+  const headline = viewer === 'driver'
+    ? (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : `Collect ${cur} ${fmtUGX(rc.total)} from ${escapeHtml(other)}`)
+    : (card ? `Paid by card — ${cur} ${fmtUGX(rc.total)}` : `Please pay ${escapeHtml(other)} ${cur} ${fmtUGX(rc.total)}`);
+  const row = (k, v)=> v ? `<div class="rc-row"><span>${k}</span><span>${v}</span></div>` : '';
+  return `<div class="receipt">
+    <div class="rc-label">${viewer === 'driver' ? 'Trip earnings' : 'Total to pay'}</div>
+    <div class="rc-total">${cur} ${fmtUGX(rc.total)}</div>
+    <div class="rc-head">${headline}</div>
+    <div class="route-lines" style="margin:10px 0;">
+      ${rc.pickupName ? `<div class="rl"><span class="dot p"></span><div>${escapeHtml(rc.pickupName)}</div></div>` : ''}
+      ${(rc.stops || []).map(s=>`<div class="rl"><span class="dot s"></span><div>${escapeHtml(s)}</div></div>`).join('')}
+      ${rc.dropName ? `<div class="rl"><span class="dot d"></span><div>${escapeHtml(rc.dropName)}</div></div>` : ''}
+    </div>
+    ${row('Agreed fare', `${cur} ${fmtUGX(rc.total)}`)}
+    ${row('Payment', card ? 'Card (Visa/Mastercard)' : 'Cash')}
+    ${row('Distance', rc.km ? `${rc.km} km` : '')}
+    ${row('Time on trip', rc.minutes ? `${rc.minutes} min` : '')}
+    ${viewer === 'driver' ? row('GoFair commission', rc.commission != null ? `− ${cur} ${fmtUGX(rc.commission)}${card ? '' : ' (from wallet)'}` : '') : ''}
+    ${viewer === 'driver' ? row('<b>You keep</b>', rc.driverKeeps != null ? `<b>${cur} ${fmtUGX(rc.driverKeeps)}</b>` : '') : ''}
+    ${row(viewer === 'driver' ? 'Customer' : 'Driver', `${escapeHtml(other)}${viewer === 'rider' && rc.vehicle ? ' · ' + escapeHtml(rc.vehicle) : ''}`)}
+    ${row('Phone', viewer === 'driver' ? escapeHtml(prettyPhone(rc.riderPhone)) : escapeHtml(prettyPhone(rc.driverPhone)))}
+    ${row('Date', when)}
+    ${row('Trip ID', rc.tripId ? `<span style="font-size:11px;">${escapeHtml(rc.tripId)}</span>` : '')}
+  </div>`;
+}
+function showReceipt(rc, viewer, { speakIt = false } = {}){
+  const m = document.createElement('div');
+  m.className = 'safety-modal';
+  m.innerHTML = `<div class="sheet">${receiptHtml(rc, viewer)}
+    <button class="btn btn-primary" data-rc="ok">${viewer === 'driver' ? (rc.paymentMethod === 'card' ? 'Done' : 'Cash received') : 'Done'}</button>
+    <button class="btn btn-outline" data-rc="share">Share receipt</button></div>`;
+  m.onclick = async (e)=>{
+    const a = e.target.dataset.rc;
+    if (a === 'ok' || e.target === m) m.remove();
+    if (a === 'share'){
+      const cur = rc.currency || currentCurrency;
+      const text = `GoFair trip receipt\n${rc.pickupName || ''}${rc.dropName ? ' → ' + rc.dropName : ''}\nTotal: ${cur} ${fmtUGX(rc.total)} (${rc.paymentMethod === 'card' ? 'card' : 'cash'})\nDriver: ${rc.driverName || ''} ${rc.vehicle || ''}\nDate: ${new Date(Number(rc.endedAt)).toLocaleString()}\nTrip ID: ${rc.tripId || ''}`;
+      if (navigator.share){ try{ await navigator.share({ title:'GoFair receipt', text }); return; }catch(err){} }
+      try{ await navigator.clipboard.writeText(text); toast('Receipt copied'); }catch(err){}
+    }
+  };
+  document.body.appendChild(m);
+  if (speakIt){
+    const cur = rc.currency || currentCurrency;
+    const amount = `${fmtUGX(rc.total)} ${cur === 'UGX' ? 'Uganda shillings' : cur === 'KES' ? 'Kenya shillings' : cur === 'ZMW' ? 'kwacha' : cur === 'MWK' ? 'kwacha' : cur === 'RWF' ? 'Rwanda francs' : cur === 'BWP' ? 'pula' : cur === 'USD' ? 'dollars' : cur === 'SSP' ? 'South Sudanese pounds' : cur}`;
+    if (viewer === 'rider') speak(rc.paymentMethod === 'card' ? `Trip complete. ${amount} was paid by card. Thank you for riding with GoFair.` : `Trip complete. Please pay ${rc.driverName || 'your driver'} ${amount}. Thank you for riding with GoFair.`, { interrupt:true });
+    else speak(rc.paymentMethod === 'card' ? `Trip complete. The customer paid ${amount} by card.` : `Trip complete. Please collect ${amount} from ${rc.riderName || 'the customer'}.`, { interrupt:true });
+  }
+}
+// History rows → receipts.
+function receiptFromTripRow(t, viewer){
+  return {
+    tripId: t.thread_id || t.id, total: Number(t.final_price) || 0, currency: t.currency, paymentMethod: t.payment_method || 'cash',
+    pickupName: t.pickup_name, dropName: t.drop_name, stops: [], km: t.km ? Math.round(Number(t.km)*10)/10 : null,
+    endedAt: t.ended_at, minutes: null, driverName: t.driver_name, riderName: t.rider_name, riderPhone: viewer === 'driver' ? t.rider_phone : null,
+    commission: viewer === 'driver' && t.commission_amount != null ? Number(t.commission_amount) : null,
+    driverKeeps: viewer === 'driver' && t.commission_amount != null ? Number(t.final_price) - Number(t.commission_amount) : null
+  };
+}
+function tripHistoryHtml(trips, viewer){
+  if (!trips.length) return '<p class="sub">No trips yet.</p>';
+  const total = {};
+  trips.filter(t=>t.status === 'completed').forEach(t=>{ total[t.currency] = (total[t.currency] || 0) + Number(t.final_price || 0); });
+  const summary = Object.entries(total).map(([c,v])=>`${c} ${fmtUGX(v)}`).join(' · ');
+  return `${summary ? `<div class="history-sum">${viewer === 'driver' ? 'Total earned' : 'Total spent'}: <b>${summary}</b> · ${trips.filter(t=>t.status==='completed').length} trips</div>` : ''}` +
+    trips.map((t,i)=>`<div class="history-card" data-hist="${i}">
+      <div class="hc-top"><b>${new Date(Number(t.ended_at)).toLocaleDateString([], { day:'numeric', month:'short', year:'numeric' })}</b>
+        <span class="${t.status === 'completed' ? '' : 'hc-cancel'}">${t.status === 'completed' ? `${t.currency || ''} ${t.final_price ? fmtUGX(t.final_price) : '—'}` : 'Cancelled'}</span></div>
+      <div class="hc-route">${escapeHtml(t.pickup_name || (t.service_category || '').replace(/^./, c=>c.toUpperCase()))}${t.drop_name && t.drop_name !== t.pickup_name ? ' → ' + escapeHtml(t.drop_name) : ''}</div>
+      <div class="hc-sub">${escapeHtml(viewer === 'driver' ? (t.rider_name || 'Customer') : (t.driver_name || 'Provider'))}${t.payment_method === 'card' ? ' · card' : ' · cash'}${t.rating_stars ? ' · ' + '★'.repeat(t.rating_stars) : ''}${viewer === 'driver' && t.commission_amount ? ` · −${fmtUGX(t.commission_amount)} commission` : ''}</div>
+    </div>`).join('');
+}
+function wireHistory(container, trips, viewer){
+  container.querySelectorAll('[data-hist]').forEach(el=> el.onclick = ()=>{
+    const t = trips[Number(el.dataset.hist)];
+    if (t.status === 'completed') showReceipt(receiptFromTripRow(t, viewer), viewer);
+  });
+}
+
+// =================== Ring nearby providers for new requests ===================
+// New requests ring (sound + vibration + spoken summary) on providers'
+// phones that are close to the pickup — like an incoming call — until the
+// provider looks at it, it's taken, or 30 seconds pass.
+const RING = { on: true, timer:null, stopAt:0, current:null, audioCtx:null, pos:null, watchId:null };
+try{ RING.on = localStorage.getItem('gofair_ring') !== '0'; }catch(e){}
+const RING_RADIUS_KM = { ride: 8, delivery: 10, household: 15, gig: 15, waste: 15, cargo: 40, market: 50 };
+
+function ensureAudio(){
+  try{
+    RING.audioCtx = RING.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (RING.audioCtx.state === 'suspended') RING.audioCtx.resume();
+  }catch(e){}
+  return RING.audioCtx;
+}
+document.addEventListener('click', ensureAudio, { capture:true });
+document.addEventListener('touchend', ensureAudio, { capture:true });
+
+function ringBurst(){
+  const ctx = ensureAudio();
+  if (ctx){
+    [0, 0.28, 0.56].forEach((t,i)=>{
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = i === 1 ? 988 : 784;
+      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+      g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.24);
+      o.connect(g); g.connect(ctx.destination); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.26);
+    });
+  }
+  try{ navigator.vibrate && navigator.vibrate([300,120,300,120,300]); }catch(e){}
+}
+function stopRequestRing(){
+  clearInterval(RING.timer); RING.timer = null; RING.current = null;
+  document.querySelectorAll('.req-card.ringing').forEach(c=>c.classList.remove('ringing'));
+}
+function startRequestRing(r){
+  if (!RING.on || role !== 'driver') return;
+  RING.current = r.id; RING.stopAt = Date.now() + 30000;
+  clearInterval(RING.timer);
+  ringBurst();
+  RING.timer = setInterval(()=>{
+    if (!RING.current || Date.now() > RING.stopAt || !driverRequests[RING.current]){ stopRequestRing(); return; }
+    ringBurst();
+  }, 2200);
+  const label = (r.serviceCategory || 'ride') === 'ride' ? 'ride' : (r.serviceCategory === 'market' ? 'order' : 'request');
+  const dist = r._distKm != null ? `, ${r._distKm < 1 ? 'less than a kilometre' : Math.round(r._distKm) + ' kilometres'} away` : '';
+  setTimeout(()=> speak(`New ${label}${dist}. ${r.pickupName ? 'Pickup at ' + r.pickupName + '.' : ''} Offer ${fmtUGX(r.proposedFare || 0)}.`), 900);
+  if (document.hidden && 'Notification' in window && Notification.permission === 'granted'){
+    try{ new Notification(`New GoFair ${label}`, { body: `${r.pickupName || 'Nearby'} · ${currentCurrency} ${fmtUGX(r.proposedFare || 0)}`, tag: r.id, requireInteraction: true }); }catch(e){}
+  }
+  setTimeout(()=> document.querySelector(`.req-card[data-req="${r.id}"]`)?.classList.add('ringing'), 50);
+}
+function driverPosition(){ return (typeof RG !== 'undefined' && RG.last) ? RG.last : RING.pos; }
+function trackDriverPosition(){
+  if (RING.watchId !== null || !navigator.geolocation) return;
+  RING.watchId = navigator.geolocation.watchPosition(p=>{ RING.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; },
+    ()=>{}, { enableHighAccuracy:false, maximumAge: 60000, timeout: 30000 });
+}
+function distanceToPickupKm(r){
+  const me = driverPosition();
+  if (!me || !Array.isArray(r.pickup)) return null;
+  return haversineKm([me.lat, me.lng], r.pickup);
+}
+function onNewRequestForDriver(r){
+  r._distKm = distanceToPickupKm(r);
+  const radius = RING_RADIUS_KM[r.serviceCategory || 'ride'] || 10;
+  if (r._distKm == null || r._distKm <= radius) startRequestRing(r);
+}
+document.getElementById('ringToggle').checked = RING.on;
+document.getElementById('ringToggle').addEventListener('change', (e)=>{
+  RING.on = e.target.checked;
+  try{ localStorage.setItem('gofair_ring', RING.on ? '1' : '0'); }catch(err){}
+  if (RING.on){
+    ensureAudio(); ringBurst();
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(()=>{});
+  } else stopRequestRing();
+});
+// Any tap in the requests area means the provider has seen it.
+document.getElementById('driverReqList').addEventListener('click', stopRequestRing);
+
 let supportConfig = null;
 async function loadSupportConfig(){
   if (supportConfig) return supportConfig;
@@ -2545,8 +2920,10 @@ document.querySelectorAll('#starRow .star').forEach(star=>{
 
 socket.on('trip:completed', (info)=>{
   stopSharingMyLocation();
+  if (CALL.state !== 'idle') endCall();
+  if (info.receipt) showReceipt(info.receipt, info.role === 'rider' ? 'rider' : 'driver', { speakIt: true });
   if (info.role === 'rider'){
-    document.getElementById('doneFareShown').textContent = `${info.paidByCard ? 'Paid by card: ' : ''}${currentCurrency} ${fmtUGX(info.price)}${info.paidByCard ? '' : ' paid to ' + info.driverName}`;
+    document.getElementById('doneFareShown').innerHTML = info.receipt ? receiptHtml(info.receipt, 'rider') : `${info.paidByCard ? 'Paid by card: ' : ''}${currentCurrency} ${fmtUGX(info.price)}${info.paidByCard ? '' : ' paid to ' + info.driverName}`;
     selectedRatingStars = 0;
     document.querySelectorAll('#starRow .star').forEach(s=>s.classList.remove('filled'));
     showStep('stepDone');
@@ -2572,8 +2949,8 @@ let driverRequests = {}; // requestId -> request
 let driverThreadByRequest = {}; // requestId -> threadId this driver started
 
 socket.on('ride:list', (list)=>{ driverRequests={}; list.forEach(r=>driverRequests[r.id]=r); renderDriverRequests(); });
-socket.on('ride:available', (r)=>{ if (role==='driver'){ driverRequests[r.id]=r; renderDriverRequests(); } });
-socket.on('ride:removed', ({requestId})=>{ delete driverRequests[requestId]; delete driverThreadByRequest[requestId]; renderDriverRequests(); });
+socket.on('ride:available', (r)=>{ if (role==='driver'){ driverRequests[r.id]=r; onNewRequestForDriver(r); renderDriverRequests(); } });
+socket.on('ride:removed', ({requestId})=>{ if (RING.current === requestId) stopRequestRing(); delete driverRequests[requestId]; delete driverThreadByRequest[requestId]; renderDriverRequests(); });
 
 /* ---------------- Shop (Market) management ---------------- */
 const UNIT_LABELS = { kg: 'Kg', meter: 'Meters', piece: 'Piece', liter: 'Liters', dozen: 'Dozen', other: 'Other' };
@@ -2810,7 +3187,9 @@ function renderDriverRequests(){
   empty.classList.toggle('hidden', open.length>0);
   open.forEach(r=>{
     const card = document.createElement('div');
-    card.className = 'req-card';
+    card.className = 'req-card' + (RING.current === r.id ? ' ringing' : '');
+    card.dataset.req = r.id;
+    if (r._distKm == null) r._distKm = distanceToPickupKm(r);
     const activeThreadId = driverThreadByRequest[r.id];
     card.innerHTML = `
       <div class="req-top">
@@ -2821,7 +3200,7 @@ function renderDriverRequests(){
         </div>
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
-      <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}</div>
+      <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
       ${riderStatsLine(r.riderStats)}
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
@@ -2960,16 +3339,8 @@ document.getElementById('btnShowDriverTrips').onclick = async ()=>{
   try{
     const res = await fetch('/api/driver/trips', { headers: { Authorization: `Bearer ${driverToken}` } });
     const data = await res.json();
-    if (!data.trips.length){ list.innerHTML = '<p class="sub">No trips yet.</p>'; return; }
-    list.innerHTML = data.trips.map(t => `
-      <div class="listing-card" style="cursor:default;">
-        <div class="listing-info">
-          <div class="listing-name">${t.service_category.charAt(0).toUpperCase()+t.service_category.slice(1)} ${t.status==='cancelled'?'(cancelled)':''}</div>
-          <div class="listing-shop">${t.rider_name || 'Customer'} · ${new Date(Number(t.ended_at)).toLocaleDateString()}</div>
-        </div>
-        <div class="listing-price">${t.currency||''} ${t.final_price?fmtUGX(t.final_price):'—'}${t.commission_amount?`<br><span style="font-weight:400;font-size:11px;">−${fmtUGX(t.commission_amount)} commission</span>`:''}</div>
-      </div>
-    `).join('');
+    list.innerHTML = tripHistoryHtml(data.trips, 'driver') + (data.trips.length ? '<p class="sub" style="margin-top:6px;">Tap a trip to see its receipt.</p>' : '');
+    wireHistory(list, data.trips, 'driver');
   }catch(e){ list.innerHTML = '<p class="sub">Could not load your trips.</p>'; }
 };
 
@@ -3035,7 +3406,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); }
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;

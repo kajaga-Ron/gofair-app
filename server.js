@@ -278,7 +278,13 @@ app.get('/api/config/support', (req, res) => {
   res.json({
     phone: process.env.SUPPORT_PHONE_NUMBER || null,
     whatsapp: process.env.SUPPORT_WHATSAPP_NUMBER || null,
-    smsEnabled: sms.SMS_ENABLED
+    smsEnabled: sms.SMS_ENABLED,
+    // In-app calls: free public STUN works on most networks; add a TURN
+    // server (TURN_URL / TURN_USERNAME / TURN_CREDENTIAL) for strict mobile networks.
+    iceServers: [
+      { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+      ...(process.env.TURN_URL ? [{ urls: process.env.TURN_URL.split(','), username: process.env.TURN_USERNAME, credential: process.env.TURN_CREDENTIAL }] : [])
+    ]
   });
 });
 
@@ -581,8 +587,10 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
         paymentMethod: 'card', status: 'completed', createdAt: r?.createdAt
       });
       const driverSocketId = driverSocketsByDriverId.get(payment.driver_id);
-      if (driverSocketId) io.to(driverSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'driver', paidByCard: true });
-      if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'rider', driverName: t.driverName, paidByCard: true });
+      const receipt = tripReceipt({ ...t, finalPrice: payment.fare_amount }, { commission: payment.commission, paymentMethod: 'card', country: r?.country || t.country });
+      const { commission: _c, driverKeeps: _k, ...riderReceipt } = receipt;
+      if (driverSocketId) io.to(driverSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'driver', paidByCard: true, receipt });
+      if (t.riderSocketId) io.to(t.riderSocketId).emit('trip:completed', { threadId: t.id, price: payment.fare_amount, role: 'rider', driverName: t.driverName, paidByCard: true, receipt: riderReceipt });
     }
     res.json({ status: 'completed', payoutAmount: payment.payout_amount, currency: payment.currency });
   } catch (e) {
@@ -914,6 +922,26 @@ setInterval(async () => {
     }
   } catch (e) { console.warn('booking scheduler error', e.message); }
 }, 30000);
+
+// What both phones show when a trip ends — the total to pay, and the details.
+function tripReceipt(t, { commission = null, paymentMethod = 'cash', country } = {}) {
+  const c = config.getCountry(country || t.country || config.DEFAULT_COUNTRY);
+  const total = Number(t.finalPrice) || 0;
+  const now = Date.now();
+  return {
+    tripId: t.id, total, currency: c.currency, paymentMethod,
+    serviceCategory: t.serviceCategory || 'ride', vehicleType: t.vehicleType || null,
+    pickupName: t.pickupName || null, dropName: t.dropName || null, stops: (t.stops || []).map(s => s.name),
+    km: t.km != null ? Math.round(Number(t.km) * 10) / 10 : null,
+    startedAt: t.startedAt || null, endedAt: now,
+    minutes: t.startedAt ? Math.max(1, Math.round((now - t.startedAt) / 60000)) : null,
+    driverName: t.driverName || null, driverPhone: t.driverPhone || null,
+    vehicle: [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ') || null,
+    riderName: t.riderName || null, riderPhone: t.riderPhone || null,
+    commission: commission != null ? Number(commission) : null,
+    driverKeeps: commission != null ? Math.round((total - Number(commission)) * 100) / 100 : null
+  };
+}
 
 function requestPublicView(r) {
   return {
@@ -1516,9 +1544,11 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       }
     }).catch(e => console.warn('referral check failed', e.message));
 
-    socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver', serviceCategory: t.serviceCategory || 'ride', hasRider: !!t.riderPhone });
+    const receipt = tripReceipt(t, { commission: result.commission, paymentMethod: 'cash', country });
+    socket.emit('trip:completed', { threadId, price: t.finalPrice, role: 'driver', serviceCategory: t.serviceCategory || 'ride', hasRider: !!t.riderPhone, receipt });
     if (t.riderSocketId) {
-      io.to(t.riderSocketId).emit('trip:completed', { threadId, price: t.finalPrice, role: 'rider', driverName: t.driverName });
+      const { commission: _c, driverKeeps: _k, ...riderReceipt } = receipt; // riders don't see GoFair's cut
+      io.to(t.riderSocketId).emit('trip:completed', { threadId, price: t.finalPrice, role: 'rider', driverName: t.driverName, receipt: riderReceipt });
     }
   });
 
@@ -1607,6 +1637,31 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     const result = await smsTrustedContacts(t, msg);
     reply({ ok: true, sent: result.sent || 0, simulated: !!result.simulated, message: msg });
   });
+
+  // ---------------- In-app calls (WebRTC voice) ----------------
+  // The server only passes messages between the two phones of a matched
+  // trip; the voice itself goes directly phone-to-phone.
+  function callPeer(threadId) {
+    const t = threads.get(threadId);
+    if (!t || !['accepted'].includes(t.status)) return null;
+    if (t.driverSocketId === socket.id) return { t, to: t.riderSocketId, from: 'driver', name: t.driverName };
+    if (t.riderSocketId === socket.id) return { t, to: t.driverSocketId, from: 'rider', name: t.riderName || 'Customer' };
+    return null;
+  }
+  socket.on('call:invite', ({ threadId }, ack) => {
+    const reply = typeof ack === 'function' ? ack : () => {};
+    const p = callPeer(threadId);
+    if (!p) return reply({ error: 'Calls are available during a matched trip.' });
+    if (!p.to || !io.sockets.sockets.get(p.to)) return reply({ error: 'offline' });
+    io.to(p.to).emit('call:incoming', { threadId, from: p.from, name: p.name });
+    reply({ ok: true });
+  });
+  for (const ev of ['call:accept', 'call:decline', 'call:end', 'call:signal']) {
+    socket.on(ev, (payload) => {
+      const p = callPeer(payload?.threadId);
+      if (p && p.to) io.to(p.to).emit(ev, { threadId: payload.threadId, data: payload.data, from: p.from });
+    });
+  }
 
   // Driver rates the passenger after the trip.
   socket.on('trip:rateRider', async ({ threadId, stars }, ack) => {
