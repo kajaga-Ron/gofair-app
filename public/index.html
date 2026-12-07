@@ -302,6 +302,13 @@
   .chat-log .m.user{align-self:flex-end;background:var(--asphalt);color:#fff;border-bottom-right-radius:4px;}
   .chat-log .m.agent,.chat-log .m.bot{align-self:flex-start;background:#fff;border:1px solid var(--line);border-bottom-left-radius:4px;}
   .chat-log .m small{display:block;opacity:.6;font-size:10.5px;margin-top:2px;}
+  .fair-guide{background:#EEF7F1;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:700;color:#1E6B3A;margin-top:6px;}
+  .fair-guide span{font-weight:500;color:var(--ink-soft);font-size:12px;}
+  .pass-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px;}
+  .pass-opts .btn{margin-top:0;}
+  .ic-tabs{display:flex;gap:6px;margin:6px 0 10px;}
+  .ic-tabs button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:8px;font-weight:800;font-family:inherit;cursor:pointer;}
+  .ic-tabs button.on{background:var(--asphalt);color:#fff;border-color:var(--asphalt);}
   .country-row{display:flex;gap:8px;align-items:center;margin-top:12px;}
   .country-row select{flex:1;min-width:0;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:14px;font-weight:700;font-family:inherit;background:#fff;color:var(--ink);}
   .btn-gps{border:1.5px solid var(--teal);color:var(--teal);background:#fff;border-radius:12px;padding:10px 12px;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;white-space:nowrap;}
@@ -404,7 +411,7 @@
       </div>
       <button class="btn btn-primary" id="btnFood" style="margin-top:8px;">🍲 Order food from restaurants</button>
       <button class="btn btn-outline" id="btnWallet" style="margin-top:8px;">👛 GoFair wallet & rewards</button>
-      <button class="btn btn-outline" id="btnIntercity" style="margin-top:8px;">🚌 Intercity — travel between towns</button>
+      <button class="btn btn-outline" id="btnIntercity" style="margin-top:8px;">🚐 Shared seats — city routes & intercity</button>
       <button class="btn btn-outline btn-trusted-contacts" style="margin-top:8px;" data-i18n="home.trusted">👥 Trusted contacts</button>
       <div class="app-row">
         <button class="btn btn-outline btn-install" data-i18n="home.install">📲 Install GoFair app</button>
@@ -473,6 +480,7 @@
         </div>
       </div>
       <div class="suggested-fare" id="suggestedFareNote">Set both points to see a suggested fare.</div>
+      <div class="fair-guide hidden" id="fairGuideBox"></div>
       <div class="wait-info hidden" id="waitInfo"></div>
       <label class="wo-row hidden" id="businessRow"><input type="checkbox" id="chargeBusiness"> <span id="businessLabel">💼 Charge to my organisation</span></label>
       <div class="promo-row" id="promoRow">
@@ -724,7 +732,8 @@
       <div id="demandNote" class="sub hidden" style="margin:6px 2px 0;"></div>
       <div id="womenOnlyCard" class="road-guide-card hidden"></div>
       <div id="scoreCard" class="road-guide-card hidden"></div>
-      <button class="btn btn-outline" id="btnDriverIntercity" style="margin-top:8px;">🚌 Intercity trips — post a town-to-town trip</button>
+      <div id="passCard" class="road-guide-card hidden"></div>
+      <button class="btn btn-outline" id="btnDriverIntercity" style="margin-top:8px;">🚐 Shared seats — post a city route or intercity trip</button>
       <button class="btn btn-outline" id="btnDashcamVideos" style="margin-top:8px;">🎥 Dashcam videos</button>
       <div id="advanceCard" class="road-guide-card hidden"></div>
       <div id="smsAlertCard" class="road-guide-card hidden"></div>
@@ -3867,7 +3876,21 @@ async function loadWaitInfo(el){
     el.classList.remove('hidden');
   }catch(e){}
 }
-function scheduleWaitInfo(){ clearTimeout(waitTimer); waitTimer = setTimeout(()=> loadWaitInfo(), 600); }
+function scheduleWaitInfo(){ clearTimeout(waitTimer); waitTimer = setTimeout(()=>{ loadWaitInfo(); loadFairGuide(); }, 600); }
+var lastGuideKey = '';
+async function loadFairGuide(){
+  const box = document.getElementById('fairGuideBox'); if (!box) return;
+  if (!['ride','delivery','cargo'].includes(selectedCategory) || !pickup || !drop){ box.classList.add('hidden'); return; }
+  const key = [selectedCategory, selectedVehicleType, pickup.latlng.join(','), drop.latlng.join(',')].join('|');
+  if (key === lastGuideKey) return; lastGuideKey = key;
+  try{
+    const q = new URLSearchParams({ country: myCountry, category: selectedCategory, vehicleType: selectedVehicleType || '', plat: pickup.latlng[0], plng: pickup.latlng[1], dlat: drop.latlng[0], dlng: drop.latlng[1], km: (typeof tripKm === 'function' ? tripKm() : '') || '' });
+    const g = (await (await fetch('/api/fare-guide?' + q)).json()).guide;
+    if (!g){ box.classList.add('hidden'); return; }
+    box.innerHTML = `💡 Fair price on GoFair: ${currentCurrency} ${fmtUGX(g.low)}–${fmtUGX(g.high)} <span>(${g.basis === 'route' ? 'from ' + g.trips + ' real trips on this route' : 'from typical fares per km'}). Offers in this range get accepted faster.</span>`;
+    box.classList.remove('hidden');
+  }catch(e){}
+}
 
 // =================== Promo codes ===================
 var PROMO = { code: null, label: null };
@@ -3916,8 +3939,9 @@ async function loadScore(){
 document.getElementById('btnIntercity').onclick = ()=> openIntercitySearch();
 function openIntercitySearch(){
   const today = new Date().toISOString().slice(0,10);
-  const P = openPanel('🚌 Intercity trips', `
-    <p class="sub" style="margin-top:0;">Book a seat with a verified GoFair driver going between towns. You pay the driver when you leave.</p>
+  const P = openPanel('🚐 Shared seats', `
+    <div class="ic-tabs"><button data-ick="city" class="on">🏙️ City routes</button><button data-ick="intercity">🚌 Intercity</button></div>
+    <p class="sub" style="margin-top:0;" id="icHelp">Share a car along a busy route — cheaper than a whole ride. Pay the driver when you get in.</p>
     <div class="gp-two"><label class="gp-field">From<input id="icFrom" placeholder="e.g. Kampala"></label><label class="gp-field">To<input id="icTo" placeholder="e.g. Gulu"></label></div>
     <label class="gp-field">Date<input id="icDate" type="date" min="${today}"></label>
     <button class="btn btn-primary" id="icSearch">Find trips</button>
@@ -3925,7 +3949,7 @@ function openIntercitySearch(){
     <div id="icResults"></div>
     <button class="link-btn" id="icMine">🎫 My intercity bookings</button>`);
   const run = async ()=>{
-    const q = new URLSearchParams({ country: myCountry, from: P.body.querySelector('#icFrom').value, to: P.body.querySelector('#icTo').value, date: P.body.querySelector('#icDate').value });
+    const q = new URLSearchParams({ country: myCountry, kind: P.kind, from: P.body.querySelector('#icFrom').value, to: P.body.querySelector('#icTo').value, date: P.body.querySelector('#icDate').value });
     const out = P.body.querySelector('#icResults'); out.innerHTML = '<p class="sub">Searching…</p>';
     const d = await (await fetch('/api/intercity/search?' + q)).json();
     if (d.popular && d.popular.length) P.body.querySelector('#icPopular').innerHTML = 'Popular: ' + d.popular.map(r=>`<button class="link-btn" data-pop="${escapeHtml(r.from)}|${escapeHtml(r.to)}">${escapeHtml(r.from)} → ${escapeHtml(r.to)}</button>`).join(' ');
@@ -3940,6 +3964,13 @@ function openIntercitySearch(){
       : '<p class="sub">No trips found yet. Try another date or town — drivers post new trips every day.</p>';
     out.querySelectorAll('[data-book]').forEach(b=> b.onclick = ()=> bookIntercity(b.dataset.book, Number(out.querySelector(`[data-seats="${b.dataset.book}"]`).value), P, run));
   };
+  P.kind = 'city';
+  P.body.querySelectorAll('[data-ick]').forEach(b=> b.onclick = ()=>{
+    P.kind = b.dataset.ick; P.body.querySelectorAll('[data-ick]').forEach(x=> x.classList.toggle('on', x === b));
+    P.body.querySelector('#icHelp').textContent = P.kind === 'city' ? 'Share a car along a busy route — cheaper than a whole ride. Pay the driver when you get in.' : 'Book a seat with a verified GoFair driver going between towns. You pay the driver when you leave.';
+    P.body.querySelector('#icFrom').placeholder = P.kind === 'city' ? 'e.g. Ntinda' : 'e.g. Kampala'; P.body.querySelector('#icTo').placeholder = P.kind === 'city' ? 'e.g. City centre' : 'e.g. Gulu';
+    run();
+  });
   P.body.querySelector('#icSearch').onclick = run;
   P.body.querySelector('#icMine').onclick = ()=>{ P.close(); openIntercityBookings(); };
   run();
@@ -3977,6 +4008,7 @@ async function openDriverIntercity(){
   const minDt = new Date(Date.now() + 60*60000 - new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
   const P = openPanel('🚌 My intercity trips', `
     <div class="gp-card"><b>Post a new trip</b>
+      <label class="gp-field">Type<select id="dicKind"><option value="city">🏙️ City route (e.g. Ntinda → city centre, morning run)</option><option value="intercity">🚌 Intercity (town to town)</option></select></label>
       <div class="gp-two"><label class="gp-field">From<input id="dicFrom" placeholder="e.g. Kampala"></label><label class="gp-field">To<input id="dicTo" placeholder="e.g. Gulu"></label></div>
       <div class="gp-two"><label class="gp-field">Leaving<input id="dicWhen" type="datetime-local" min="${minDt}"></label><label class="gp-field">Seats<input id="dicSeats" type="number" min="1" max="30" value="3"></label></div>
       <label class="gp-field">Price per seat (${curOf()})<input id="dicPrice" type="number" min="0" inputmode="numeric"></label>
@@ -3987,14 +4019,14 @@ async function openDriverIntercity(){
   P.body.querySelector('#dicPost').onclick = async ()=>{
     const v = id=> P.body.querySelector(id).value;
     const r = await (await fetch('/api/intercity/trips', { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${driverToken}`},
-      body: JSON.stringify({ from: v('#dicFrom'), to: v('#dicTo'), departAt: v('#dicWhen'), seats: v('#dicSeats'), pricePerSeat: v('#dicPrice'), meetingPoint: v('#dicMeet'), note: v('#dicNote') }) })).json();
+      body: JSON.stringify({ kind: v('#dicKind'), from: v('#dicFrom'), to: v('#dicTo'), departAt: v('#dicWhen'), seats: v('#dicSeats'), pricePerSeat: v('#dicPrice'), meetingPoint: v('#dicMeet'), note: v('#dicNote') }) })).json();
     if (r.error){ toast(r.error); return; }
     toast('Trip posted — riders can now book seats'); P.close(); openDriverIntercity();
   };
   const d = await (await fetch('/api/intercity/mine', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
   const list = P.body.querySelector('#dicList');
   list.innerHTML = (d.trips || []).length ? d.trips.map(t=>`<div class="gp-card">
-      <div class="gp-route">${escapeHtml(t.from)} → ${escapeHtml(t.to)}</div>
+      <div class="gp-route">${t.kind === 'city' ? '🏙️' : '🚌'} ${escapeHtml(t.from)} → ${escapeHtml(t.to)}</div>
       <div class="gp-meta">🕒 ${fmtWhen(t.departAt)} · 💺 ${t.seatsTotal - t.seatsLeft}/${t.seatsTotal} booked · ${t.currency} ${fmtUGX(t.pricePerSeat)} per seat · <b>${t.status}</b></div>
       ${t.passengers.length ? t.passengers.map(p=>`<div class="gp-meta">👤 ${escapeHtml(p.name || 'Passenger')} · ${p.seats} seat${p.seats===1?'':'s'} · <a href="tel:${escapeHtml(p.phone)}">${escapeHtml(prettyPhone(p.phone))}</a></div>`).join('') : '<div class="gp-meta">No bookings yet.</div>'}
       ${t.status === 'open' ? `<div class="gp-acts"><button class="btn btn-primary" data-dic="${t.id}|depart">✅ We've left</button><button class="btn btn-outline" style="color:var(--rust);" data-dic="${t.id}|cancel">Cancel trip</button></div>` : ''}
@@ -4457,6 +4489,28 @@ socket.on('support:message', (m)=>{
   else if (m.who !== 'user'){ document.querySelector('#chatFab .dot').style.display = 'block'; if (m.who === 'agent') toast('💬 GoFair support replied — tap the chat button'); }
 });
 
+// =================== Driver pass (keep 100%) ===================
+async function loadPass(){
+  const c = document.getElementById('passCard'); if (!c || !driverToken) return;
+  try{
+    const p = await (await fetch('/api/driver/pass', { headers:{ Authorization:`Bearer ${driverToken}` } })).json();
+    if (!p.enabled || !p.prices){ c.classList.add('hidden'); return; }
+    const cur = p.currency;
+    c.innerHTML = p.active
+      ? `<b>🎟️ ${p.active.kind === 'day' ? 'Day' : 'Week'} pass ON — you keep 100% of every fare</b><div class="sub" style="margin:4px 0 0;">Until ${fmtWhen(p.active.endsAt)}. Commission saved so far: <b>${cur} ${fmtUGX(p.active.saved)}</b>.</div>
+         <div class="pass-opts"><button class="btn btn-outline" data-pass="day">+ Day ${cur} ${fmtUGX(p.prices.day)}</button><button class="btn btn-outline" data-pass="week">+ Week ${cur} ${fmtUGX(p.prices.week)}</button></div>`
+      : `<b>🎟️ Keep 100% of your fares</b><div class="sub" style="margin:4px 0 0;">Pay once instead of commission on every trip. Paid from your GoFair wallet.</div>
+         <div class="pass-opts"><button class="btn btn-primary" data-pass="day">Day pass · ${cur} ${fmtUGX(p.prices.day)}</button><button class="btn btn-primary" data-pass="week">Week pass · ${cur} ${fmtUGX(p.prices.week)}</button></div>`;
+    c.classList.remove('hidden');
+    c.querySelectorAll('[data-pass]').forEach(b=> b.onclick = async ()=>{
+      const kind = b.dataset.pass;
+      if (!confirmBox(`Buy a ${kind} pass for ${cur} ${fmtUGX(p.prices[kind])} from your wallet? You keep 100% of fares while it runs.`)) return;
+      const r = await (await fetch('/api/driver/pass', { method:'POST', headers:{ 'Content-Type':'application/json', Authorization:`Bearer ${driverToken}` }, body: JSON.stringify({ kind }) })).json();
+      toast(r.error || `🎟️ Pass active until ${fmtWhen(r.endsAt)} — keep 100%!`); loadPass(); loadEarnings();
+    });
+  }catch(e){}
+}
+
 let selectedRatingStars = 0;
 document.querySelectorAll('#starRow .star').forEach(star=>{
   star.onclick = ()=>{
@@ -4758,15 +4812,16 @@ function renderDriverRequests(){
         </div>
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
-      <div class="req-dist">${r.km.toFixed(1)} km trip · ${r.riderName}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
+      <div class="req-dist">${r.km != null ? Number(r.km).toFixed(1) + ' km trip · ' : ''}${escapeHtml(r.riderName || 'Customer')}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
       ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
       <div>${r.womenOnly ? '<span class="req-badge wo">👩 Women-only request</span>' : ''}${r.riderPhotoVerified ? '<span class="req-badge ph">📸 Photo-verified customer</span>' : ''}</div>
       ${r.pickupNote ? `<div class="req-note">📝 ${escapeHtml(r.pickupNote)}</div>` : ''}
-      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}${prefBadges(r.prefs)}</div>
+      <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}${prefBadges(r.prefs)}${r.phoneBooking ? '<span class="req-badge bz">📞 Basic-phone booking — fixed fare, call the customer</span>' : ''}</div>
+      ${r.fairGuide ? `<div class="fair-guide">💡 Fair price here: ${currentCurrency} ${fmtUGX(r.fairGuide.low)}–${fmtUGX(r.fairGuide.high)} <span>(${r.fairGuide.basis === 'route' ? r.fairGuide.trips + ' GoFair trips on this route' : 'typical per-km fares'})</span></div>` : ''}
       <button class="link-btn" id="map-${r.id}">🗺️ See pickup and destination on the map</button>
       <div class="req-actions">
         <button class="btn btn-primary" id="acc-${r.id}">Accept fare</button>
-        <button class="btn btn-outline" id="cnt-${r.id}">Counter-offer</button>
+        ${r.phoneBooking ? '' : `<button class="btn btn-outline" id="cnt-${r.id}">Counter-offer</button>`}
       </div>
       <div class="counter-row hidden" id="cntrow-${r.id}"><input type="number" placeholder="Your price (${currentCurrency})"><button class="btn btn-primary" style="margin-top:0;flex:none;padding:9px 14px;">Send</button></div>
       ${activeThreadId ? '<div class="waiting-note">Waiting for rider to respond…</div>' : ''}
@@ -4776,7 +4831,7 @@ function renderDriverRequests(){
         if (res && res.threadId) socket.emit('thread:accept', {threadId:res.threadId});
       });
     };
-    card.querySelector(`#cnt-${r.id}`).onclick = ()=> card.querySelector(`#cntrow-${r.id}`).classList.remove('hidden');
+    const cntBtn = card.querySelector(`#cnt-${r.id}`); if (cntBtn) cntBtn.onclick = ()=> card.querySelector(`#cntrow-${r.id}`).classList.remove('hidden');
     card.querySelector(`#map-${r.id}`).onclick = ()=> previewRouteOnMap(r.pickup, r.drop, false, r.stops);
     card.querySelector(`#cntrow-${r.id} button`).onclick = ()=>{
       const v = parseInt(card.querySelector(`#cntrow-${r.id} input`).value, 10);
@@ -4967,7 +5022,7 @@ socket.on('driver:status', (info)=>{
   myDriverCategory = info.serviceCategory || myDriverCategory;
   document.getElementById('roadGuideCard').classList.toggle('hidden', myDriverCategory === 'market');
   updateDriverUI(info.status, info.reviewNote, info.wallet);
-  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); loadWomenOnly(); loadScore(); loadAdvance(); loadSmsAlerts(); loadRestaurant(); }
+  if (info.status === 'approved' && lastKnownDriverStatus !== 'approved'){ loadReferral(); setTimeout(loadDriverBookings, 300); trackDriverPosition(); loadEarnings(); renderOnlineSwitch(); loadWomenOnly(); loadScore(); loadAdvance(); loadSmsAlerts(); loadRestaurant(); loadPass(); }
   if (info.status === 'approved' && lastKnownDriverStatus !== 'approved') toast('Your driver account was approved!');
   if (info.status === 'rejected') toast('Your application was not approved.');
   lastKnownDriverStatus = info.status;

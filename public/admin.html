@@ -79,6 +79,7 @@
       <button data-section="support">💬 Support chat <span id="supCount"></span></button>
       <button data-section="insurance">Insurance</button>
       <button data-section="advances">Cash advances</button>
+      <button data-section="passes">Driver passes</button>
       <button data-section="scores">Driver scores</button>
       <button data-section="promos">Promo codes</button>
       <button data-section="biz">Business accounts</button>
@@ -205,6 +206,15 @@
         <label>Max amount per country (e.g. UG:300000, ZM:1500)<input id="adMax"></label>
       </div><div class="actions"><button class="btn-approve" id="adSave">Save settings</button></div></div>
       <div id="advList"></div>
+    </div>
+
+    <div id="passesSection" class="hidden">
+      <h1>🎟️ Driver passes — keep 100%</h1>
+      <p class="sub">Drivers can pay a day or week pass from their wallet instead of commission on each trip. Set the prices per country (local currency).</p>
+      <div class="card" id="passStats"></div>
+      <div class="card"><label style="display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700;"><input id="psOn" type="checkbox"> Passes ON</label>
+        <table class="st" id="passTable"><tr><th>Country</th><th>Day</th><th>Week</th></tr></table>
+        <div class="actions"><button class="btn-approve" id="psSave">Save prices</button></div></div>
     </div>
 
     <div id="scoresSection" class="hidden">
@@ -393,6 +403,8 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     if (section === 'support') loadSupport();
     document.getElementById('insuranceSection').classList.toggle('hidden', section!=='insurance');
     document.getElementById('advancesSection').classList.toggle('hidden', section!=='advances');
+    document.getElementById('passesSection').classList.toggle('hidden', section!=='passes');
+    if (section === 'passes') loadPasses();
     if (section === 'desk') loadDesk();
     if (section === 'insurance') loadInsurance();
     if (section === 'advances') loadAdvances();
@@ -744,6 +756,18 @@ async function openConv(){
   document.getElementById('convClose').onclick = async ()=>{ await A('/api/admin/support/' + encodeURIComponent(curConv), { method:'POST', body: JSON.stringify({ status:'closed' }) }); curConv = null; v.innerHTML = '<p class="sub">Choose a conversation.</p>'; loadSupport(); };
 }
 document.getElementById('ptSave').onclick = async ()=>{ await A('/api/admin/points', { method:'POST', body: JSON.stringify({ enabled: document.getElementById('ptOn').checked, cashbackPct: document.getElementById('ptPct').value }) }); alert('Saved'); };
+
+async function loadPasses(){
+  const d = await A('/api/admin/passes');
+  document.getElementById('psOn').checked = d.enabled !== false;
+  const st = d.stats || {};
+  document.getElementById('passStats').innerHTML = `<div class="meta">Last 30 days: <b>${st.sold30 || 0}</b> passes sold · GoFair earned <b>${fmt(st.revenue30)}</b> · drivers saved <b>${fmt(st.driversSaved30)}</b> in commission · <b>${st.activeNow || 0}</b> active now (amounts mix currencies)</div>`;
+  document.getElementById('passTable').innerHTML = '<tr><th>Country</th><th>Day</th><th>Week</th></tr>' + COUNTRIES.map(([c,n])=>`<tr><td>${n}</td><td><input data-pd="${c}" type="number" value="${d.prices?.[c]?.day ?? ''}" style="width:100px;"></td><td><input data-pw="${c}" type="number" value="${d.prices?.[c]?.week ?? ''}" style="width:100px;"></td></tr>`).join('');
+}
+document.getElementById('psSave').onclick = async ()=>{
+  const prices = {}; COUNTRIES.forEach(([c])=>{ prices[c] = { day: document.querySelector(`[data-pd="${c}"]`).value, week: document.querySelector(`[data-pw="${c}"]`).value }; });
+  await A('/api/admin/passes', { method:'POST', body: JSON.stringify({ enabled: document.getElementById('psOn').checked, prices }) }); alert('Saved'); loadPasses();
+};
 
 async function loadReports(){
   const res = await fetch('/api/admin/support-reports?status=open', { headers:{Authorization:`Bearer ${adminToken}`} });

@@ -33,6 +33,7 @@ async function initIntercity() {
       created_at     BIGINT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS intercity_search ON intercity_trips (country, from_key, to_key, depart_at);
+    ALTER TABLE intercity_trips ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'intercity'; -- intercity | city
     CREATE TABLE IF NOT EXISTS intercity_bookings (
       id          TEXT PRIMARY KEY,
       trip_id     TEXT NOT NULL,
@@ -51,7 +52,7 @@ function tripView(r, driver) {
   return {
     id: r.id, country: r.country, from: r.from_town, to: r.to_town, departAt: Number(r.depart_at),
     seatsTotal: r.seats_total, seatsLeft: r.seats_left, pricePerSeat: Number(r.price_per_seat), currency: r.currency,
-    meetingPoint: r.meeting_point, note: r.note, status: r.status,
+    meetingPoint: r.meeting_point, note: r.note, status: r.status, kind: r.kind || 'intercity',
     driver: driver ? { name: driver.full_name, phone: driver.phone, vehicle: [driver.vehicle_color, driver.vehicle_model].filter(Boolean).join(' '), plate: driver.vehicle_plate } : undefined
   };
 }
@@ -62,19 +63,22 @@ async function postTrip(driver, b, currency) {
   const seats = Math.round(Number(b.seats));
   const price = Number(b.pricePerSeat);
   if (!from || !to || norm(from) === norm(to)) return { error: 'Enter the town you leave from and the town you go to.' };
-  if (!Number.isFinite(departAt) || departAt < Date.now() + 30 * 60000 || departAt > Date.now() + 30 * 86400000) return { error: 'Departure must be at least 30 minutes from now and within 30 days.' };
+  const kind = b.kind === 'city' ? 'city' : 'intercity';
+  const minLead = kind === 'city' ? 10 * 60000 : 30 * 60000;
+  if (!Number.isFinite(departAt) || departAt < Date.now() + minLead || departAt > Date.now() + 30 * 86400000) return { error: `Departure must be at least ${kind === 'city' ? 10 : 30} minutes from now and within 30 days.` };
   if (!(seats >= 1 && seats <= 30)) return { error: 'Seats must be between 1 and 30.' };
   if (!(price > 0)) return { error: 'Enter the price per seat.' };
   const id = newId('ict');
-  await pool.query(`INSERT INTO intercity_trips (id, driver_id, country, from_town, to_town, from_key, to_key, depart_at, seats_total, seats_left, price_per_seat, currency, meeting_point, note, created_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14)`,
-    [id, driver.id, driver.country, from, to, norm(from), norm(to), departAt, seats, price, currency, town(b.meetingPoint) || null, String(b.note || '').slice(0, 200) || null, Date.now()]);
+  await pool.query(`INSERT INTO intercity_trips (id, driver_id, country, from_town, to_town, from_key, to_key, depart_at, seats_total, seats_left, price_per_seat, currency, meeting_point, note, created_at, kind)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12,$13,$14,$15)`,
+    [id, driver.id, driver.country, from, to, norm(from), norm(to), departAt, seats, price, currency, town(b.meetingPoint) || null, String(b.note || '').slice(0, 200) || null, Date.now(), kind]);
   return { ok: true, id };
 }
 
-async function search({ country, from, to, date }) {
+async function search({ country, from, to, date, kind }) {
   const params = [country, Date.now()];
   let where = "t.country = $1 AND t.status = 'open' AND t.depart_at > $2 AND t.seats_left > 0";
+  if (kind === 'city' || kind === 'intercity') { params.push(kind); where += ` AND t.kind = $${params.length}`; }
   if (from) { params.push('%' + norm(from) + '%'); where += ` AND t.from_key LIKE $${params.length}`; }
   if (to) { params.push('%' + norm(to) + '%'); where += ` AND t.to_key LIKE $${params.length}`; }
   if (/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {

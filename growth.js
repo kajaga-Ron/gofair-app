@@ -220,3 +220,29 @@ module.exports = {
   recordIncident, areaRisk, clearIncidentCache,
   driverEvent, driverScore, meters
 };
+
+// ---------------- Fair-price guide ----------------
+// What fares people actually agreed on GoFair for a similar trip: same
+// country and service, pickup and destination each within ~1.5 km, last
+// 90 days. With fewer than 3 such trips it falls back to the typical
+// price per km for that service, times this trip's distance.
+function pct(sorted, p) { if (!sorted.length) return null; const i = (sorted.length - 1) * p; const lo = Math.floor(i), hi = Math.ceil(i); return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo); }
+async function fareGuide({ country, category = 'ride', vehicleType, pickup, drop, km }) {
+  const since = Date.now() - 90 * 86400000;
+  const { rows } = await pool.query(`SELECT pickup_lat, pickup_lng, drop_lat, drop_lng, km, final_price FROM trips
+    WHERE country = $1 AND service_category = $2 AND ($3::text IS NULL OR vehicle_type = $3) AND status = 'completed' AND final_price > 0 AND ended_at > $4
+    ORDER BY ended_at DESC LIMIT 3000`, [country, category, vehicleType || null, since]).catch(() => ({ rows: [] }));
+  if (pickup && drop) {
+    const near = rows.filter(r => r.pickup_lat != null && r.drop_lat != null &&
+      meters({ lat: Number(r.pickup_lat), lng: Number(r.pickup_lng) }, pickup) < 1500 && meters({ lat: Number(r.drop_lat), lng: Number(r.drop_lng) }, drop) < 1500)
+      .map(r => Number(r.final_price)).sort((a, b) => a - b);
+    if (near.length >= 3) return { basis: 'route', trips: near.length, low: Math.round(pct(near, 0.25)), high: Math.round(pct(near, 0.75)), typical: Math.round(pct(near, 0.5)) };
+  }
+  const perKm = rows.filter(r => Number(r.km) >= 1).map(r => Number(r.final_price) / Number(r.km)).sort((a, b) => a - b);
+  if (perKm.length >= 5 && Number(km) > 0) {
+    const k = Number(km);
+    return { basis: 'distance', trips: perKm.length, low: Math.round(pct(perKm, 0.25) * k), high: Math.round(pct(perKm, 0.75) * k), typical: Math.round(pct(perKm, 0.5) * k) };
+  }
+  return null;
+}
+module.exports.fareGuide = fareGuide;
