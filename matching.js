@@ -60,4 +60,14 @@ async function stepsFor(country, category, subType) {
   return cleanSteps(override) || DEFAULT_STEPS[group];
 }
 
-module.exports = { DEFAULT_STEPS, GROUP_LABELS, STEP_MS, POSITION_FRESH_MS, groupFor, stepsFor, cleanSteps };
+// Longest trip each vehicle can be booked for. A safety net: a wrong
+// place match (e.g. "Lilong" found in India instead of Lilongwe) must
+// never turn into a 7,000 km fare. Car allows long intercity trips
+// (Lagos–Abuja ~750 km, Lilongwe–Karonga ~600 km).
+const MAX_TRIP_KM = {
+  on_foot: 10, bicycle: 30, motorcycle: 150, car: 1000,
+  pickup_truck: 2500, small_truck: 2500, large_truck: 2500
+};
+function maxTripKm(subType) { return MAX_TRIP_KM[subType] || null; }
+
+module.exports = { MAX_TRIP_KM, maxTripKm, DEFAULT_STEPS, GROUP_LABELS, STEP_MS, POSITION_FRESH_MS, groupFor, stepsFor, cleanSteps };

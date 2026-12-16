@@ -1081,6 +1081,10 @@ function identify(){ socket.emit('identify', { role, name: myName, token: role==
 // is denied, unavailable, or the detected country isn't launched yet —
 // never blocks the app from working.
 let countryConfigCache = null;
+function countryNameFor(code){
+  const c = countryConfigCache && ((countryConfigCache.allCountries || []).find(x=>x.code===code) || (countryConfigCache.countries || []).find(x=>x.code===code));
+  return c ? c.name : 'your country';
+}
 async function getCountryConfig(){
   if (countryConfigCache) return countryConfigCache;
   try{ countryConfigCache = await (await fetch('/api/config/countries')).json(); }
@@ -1245,6 +1249,12 @@ function recalcFare(){
 
   btn.disabled = false;
   socket.emit('fare:suggest', { vehicleType: selectedVehicleType, km, serviceCategory: selectedCategory }, (res)=>{
+    if (res && res.error === 'too_far'){
+      btn.disabled = true;
+      document.getElementById('fareInput').value = '';
+      note.textContent = `⚠️ This trip is ${fmtUGX(res.km)} km, too far for this vehicle (up to ${fmtUGX(res.maxKm)} km). Please check the pickup and destination.`;
+      return;
+    }
     if (!res || res.error){
       note.textContent = isTwoLocation ? routeDescription() : 'Ready to send your request.';
       return;
@@ -1278,9 +1288,19 @@ function wireSearch(inputId, listId, onPick){
     if (q.length<3){ list.classList.add('hidden'); return; }
     geoTimer=setTimeout(async ()=>{
       try{
-        const res=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&q=${encodeURIComponent(q)}`,{headers:{'Accept-Language':'en'}});
+        // Only search inside the customer's own country: "Lilong" typed in
+        // Malawi must never match Lilong in India.
+        const cc = (myCountry || '').toLowerCase();
+        const res=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5${cc ? '&countrycodes=' + cc : ''}&q=${encodeURIComponent(q)}`,{headers:{'Accept-Language':'en'}});
         const data=await res.json();
-        if(!data.length){ list.classList.add('hidden'); return; }
+        if(!data.length){
+          list.innerHTML='';
+          const row=document.createElement('div');
+          row.style.color='#6B6F76';
+          row.textContent = `No place called "${q}" found in ${countryNameFor(myCountry)}. Try another spelling, or tap the map.`;
+          list.appendChild(row); list.classList.remove('hidden');
+          return;
+        }
         list.innerHTML='';
         data.forEach(d=>{
           const row=document.createElement('div');

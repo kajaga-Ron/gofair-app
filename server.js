@@ -2307,6 +2307,8 @@ io.on('connection', (socket) => {
       return ack({ suggestedFare: null, currency, negotiationLabel, fixed: true, setByProvider: true });
     }
 
+    const maxKm = ['ride', 'delivery', 'cargo'].includes(category) ? matching.maxTripKm(vehicleType) : null;
+    if (maxKm && km > maxKm) return ack({ error: 'too_far', km: Math.round(km), maxKm, currency });
     const base = await baseFareForKm(km, vehicleType, country);
     const tMult = timeOfDayMultiplier(country);
     const dMult = demandMultiplier(country, category, vehicleType);
@@ -2340,6 +2342,11 @@ io.on('connection', (socket) => {
         requests.delete(id);
         io.to(driverRoom(r.country, r.serviceCategory || 'ride', r.vehicleType)).emit('ride:removed', { requestId: id });
       }
+    }
+
+    const maxKm = ['ride', 'delivery', 'cargo'].includes(category) ? matching.maxTripKm(data.vehicleType) : null;
+    if (maxKm && Number(data.km) > maxKm) {
+      return ack && ack({ error: `This trip is ${Math.round(Number(data.km)).toLocaleString()} km, too far for this vehicle (up to ${maxKm.toLocaleString()} km). Please check the pickup and destination.` });
     }
 
     if (socket.data.riderPhone) await riders.consumePenalty(socket.data.riderPhone); // one-time nudge, not a standing surcharge

@@ -1299,3 +1299,25 @@ the moment they did, the one 8 km away got it when the circle widened to
 10 km, the one with no location got it at the last step, and the one in
 Blantyre never did. A per-country override (1, 2, 3 km) in the admin
 panel took effect, and a full ride still completed and saved its prices.
+
+## Fixed: a wrong place match could price a 7,000 km trip
+
+Reported from Malawi: a motorbike ride from Mchinji to "Lilong" was
+priced at MWK 2.2 million. The rate wasn't the problem: the place
+search looked across the whole world, so "Lilong" matched Lilong in
+Manipur, India, and the app priced 7,326 km.
+
+- **Search now stays inside the customer's country.** In Malawi,
+  "Lilong" only finds Malawian places. If nothing matches, it says so
+  ("No place called … found in Malawi") instead of offering places
+  abroad.
+- **Longest trip per vehicle**, checked by the server for both the
+  price and the request: on foot 10 km, bicycle 30 km, motorbike
+  150 km, car 1,000 km, trucks 2,500 km (`MAX_TRIP_KM` in
+  `matching.js`). Anything longer shows "This trip is … km, too far for
+  this vehicle. Please check the pickup and destination." and the
+  request button stays off.
+
+The real Mchinji → Lilongwe trip (~110 km) prices at about MWK 22,700
+by motorbike and MWK 57,000 by car, in line with Malawi's post-fuel-hike
+bus fares (Lilongwe–Blantyre, ~310 km, is now MWK 55,000–85,000 a seat).
