@@ -373,6 +373,25 @@ const DEFAULT_COUNTRY = 'UG';
 // Only countries actually ready to operate — others exist in COUNTRIES
 // above so their config is ready, but won't show as a choice in the app
 // until you're actually ready to launch there.
+// Bicycle and on-foot couriers carry small parcels short distances, so
+// they cost less than a motorbike. Unless a country sets its own, they get
+// a share of that country's motorbike rate (bicycle 70%, on foot 50%).
+// They appear in Admin -> Rates like any other vehicle and can be
+// overridden there per country.
+const LIGHT_COURIER_SHARE = { bicycle: 0.7, on_foot: 0.5 };
+function niceRate(x) {
+  if (x >= 100) return Math.round(x / 10) * 10;
+  if (x >= 10) return Math.round(x);
+  return Math.round(x * 10) / 10;
+}
+for (const c of Object.values(COUNTRIES)) {
+  const moto = c.rates && c.rates.motorcycle;
+  if (!moto) continue;
+  for (const [vehicle, share] of Object.entries(LIGHT_COURIER_SHARE)) {
+    if (!c.rates[vehicle]) c.rates[vehicle] = { base: niceRate(moto.base * share), perKm: niceRate(moto.perKm * share) };
+  }
+}
+
 const ACTIVE_COUNTRIES = ['UG', 'ZM', 'MW', 'BW', 'ZW', 'RW', 'KE', 'SS', 'TZ', 'NG', 'GH', 'MZ', 'NA'];
 
 function isValidCountry(code) {

@@ -1366,3 +1366,10 @@ Tested with 20 simultaneous connections from one new number: no crash.
   shows "lowest offer" next to the suggested fare. The distance used is
   never less than the straight line between pickup and drop-off, so a
   wrong distance can't push the minimum down.
+
+## Bicycle and on-foot delivery rates (Dec 2026)
+
+Bicycle and on-foot couriers used to fall back to the car rate. Each
+country now gets its own lower rates: bicycle 70% and on foot 50% of that
+country's motorbike rate (`LIGHT_COURIER_SHARE` in `config.js`). They show
+in Admin -> Rates and the Price check, and can be overridden per country.
