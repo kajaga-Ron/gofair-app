@@ -55,6 +55,7 @@ const passes = require('./passes');
 const ussd = require('./ussd');
 const auth = require('./auth');
 const sms = require('./sms');
+const accounts = require('./accounts');
 
 const app = express();
 const server = http.createServer(app);
@@ -633,7 +634,7 @@ app.post('/api/food/orders', async (req, res) => {
       let result;
       if (payMethod === 'momo') result = await payments.momoRequestToPay({ amount, phoneNumber: b.payPhone || b.phone, externalId: r.id, payerMessage: 'GoFair food order', payeeNote: 'GoFair food', country });
       else if (payMethod === 'airtel') result = await payments.airtelRequestToPay({ amount, phoneNumber: b.payPhone || b.phone, reference: r.id, country });
-      else if (payMethod === 'mpesa') result = await payments.mpesaRequestToPay({ amount, phoneNumber: b.payPhone || b.phone, reference: r.id });
+      else if (['mpesa', 'ecocash'].includes(payMethod)) result = await payments.requestByProvider(payMethod, { amount, phoneNumber: b.payPhone || b.phone, reference: r.id });
       else result = await payments.flwInitiatePayment({ amount, currency, txRef: r.id, customerPhone: b.phone, customerName: b.name || 'Customer' });
       await food.update(r.id, { pay_status: 'pending', pay_ref: result.providerReferenceId || r.id });
       pay = { simulated: !!result.simulated, checkoutLink: result.link || null };
@@ -665,7 +666,7 @@ app.get('/api/food/orders/:id', async (req, res) => {
       let check;
       if (o.payMethod === 'momo') check = await payments.momoGetStatus((await pool.query('SELECT pay_ref FROM food_orders WHERE id = $1', [o.id])).rows[0].pay_ref);
       else if (o.payMethod === 'airtel') check = await payments.airtelGetStatus((await pool.query('SELECT pay_ref FROM food_orders WHERE id = $1', [o.id])).rows[0].pay_ref, o.country);
-      else if (o.payMethod === 'mpesa') check = await payments.mpesaGetStatus((await pool.query('SELECT pay_ref FROM food_orders WHERE id = $1', [o.id])).rows[0].pay_ref);
+      else if (['mpesa', 'ecocash'].includes(o.payMethod)) check = await payments.statusByProvider(o.payMethod, (await pool.query('SELECT pay_ref FROM food_orders WHERE id = $1', [o.id])).rows[0].pay_ref);
       else check = await payments.flwVerifyByTxRef(o.id);
       if (check.status === 'SUCCESSFUL') { await food.update(o.id, { pay_status: 'paid', status: 'placed' }); await notifyRestaurant(o.id); }
       else if (check.status === 'FAILED') await food.update(o.id, { pay_status: 'failed', status: 'cancelled' });
@@ -760,7 +761,7 @@ app.post('/api/split/:id/pay', async (req, res) => {
     let r;
     if (method === 'momo') r = await payments.momoRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, externalId: sp.id, payerMessage: 'GoFair shared trip', payeeNote: 'GoFair split', country });
     else if (method === 'airtel') r = await payments.airtelRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, reference: sp.id, country });
-    else if (method === 'mpesa') r = await payments.mpesaRequestToPay({ amount, phoneNumber: payPhone || sp.friend_phone, reference: sp.id });
+    else if (['mpesa', 'ecocash'].includes(method)) r = await payments.requestByProvider(method, { amount, phoneNumber: payPhone || sp.friend_phone, reference: sp.id });
     else if (method === 'card') r = await payments.flwInitiatePayment({ amount, currency: sp.currency, txRef: sp.id, customerPhone: sp.friend_phone, customerName: sp.friend_name || 'Friend' });
     else return res.status(400).json({ error: 'Choose how to pay.' });
     await customer.updateSplit(sp.id, { status: 'paying', method, provider_ref: method === 'card' ? sp.id : (r.providerReferenceId || null) });
@@ -775,7 +776,7 @@ app.get('/api/split/:id/status', async (req, res) => {
       let check;
       if (sp.method === 'momo') check = await payments.momoGetStatus(sp.provider_ref);
       else if (sp.method === 'airtel') check = await payments.airtelGetStatus(sp.provider_ref, sp.country);
-      else if (sp.method === 'mpesa') check = await payments.mpesaGetStatus(sp.provider_ref);
+      else if (['mpesa', 'ecocash'].includes(sp.method)) check = await payments.statusByProvider(sp.method, sp.provider_ref);
       else check = await payments.flwVerifyByTxRef(sp.provider_ref || sp.id);
       if (check.status === 'SUCCESSFUL') {
         await customer.updateSplit(sp.id, { status: 'paid', paid_at: Date.now() });
@@ -1178,7 +1179,7 @@ app.post('/api/driver/wallet/withdraw', requireDriver, async (req, res) => {
 // money) or opens a Flutterwave card checkout.
 app.post('/api/driver/wallet/topup/initiate', requireDriver, async (req, res) => {
   const { provider, amount } = req.body || {};
-  if (!['momo', 'airtel', 'mpesa', 'card'].includes(provider)) return res.status(400).json({ error: 'Choose momo, airtel, mpesa, or card.' });
+  if (!['momo', 'airtel', 'mpesa', 'ecocash', 'card'].includes(provider)) return res.status(400).json({ error: 'Choose a mobile money service or card.' });
   const supported = config.getCountry(req.driver.country).mobileMoney || [];
   if (provider !== 'card' && !supported.includes(provider)) {
     return res.status(400).json({ error: 'That mobile money service is not available in your country yet.' });
@@ -1197,8 +1198,8 @@ app.post('/api/driver/wallet/topup/initiate', requireDriver, async (req, res) =>
       result = await payments.momoRequestToPay({ amount: amt, phoneNumber: req.driver.phone, externalId: entry.id, country: req.driver.country });
     } else if (provider === 'airtel') {
       result = await payments.airtelRequestToPay({ amount: amt, phoneNumber: req.driver.phone, reference: entry.id, country: req.driver.country });
-    } else if (provider === 'mpesa') {
-      result = await payments.mpesaRequestToPay({ amount: amt, phoneNumber: req.driver.phone, reference: entry.id });
+    } else if (['mpesa', 'ecocash'].includes(provider)) {
+      result = await payments.requestByProvider(provider, { amount: amt, phoneNumber: req.driver.phone, reference: entry.id });
     } else {
       result = await payments.flwInitiatePayment({
         amount: amt, currency, txRef: entry.id,
@@ -1227,7 +1228,7 @@ app.get('/api/driver/wallet/topup/:entryId/status', requireDriver, async (req, r
     let check;
     if (entry.provider === 'momo') check = await payments.momoGetStatus(entry.providerReferenceId);
     else if (entry.provider === 'airtel') check = await payments.airtelGetStatus(entry.providerReferenceId, req.driver.country);
-    else if (entry.provider === 'mpesa') check = await payments.mpesaGetStatus(entry.providerReferenceId);
+    else if (['mpesa', 'ecocash'].includes(entry.provider)) check = await payments.statusByProvider(entry.provider, entry.providerReferenceId);
     else check = await payments.flwVerifyByTxRef(entry.providerReferenceId);
 
     if (check.status === 'SUCCESSFUL') {
@@ -1284,6 +1285,10 @@ app.post('/webhooks/airtel/callback', async (req, res) => {
 // Safaricom posts the STK Push result here. Register nothing on the
 // portal: the URL is sent with each request (built from PUBLIC_BASE_URL).
 // Safaricom expects a ResultCode 0 acknowledgement either way.
+// Paynow (EcoCash) posts payment results here. GoFair confirms payments
+// by polling Paynow itself, so this only acknowledges the message.
+app.post('/webhooks/paynow', (req, res) => res.type('text').send('OK'));
+
 app.post('/webhooks/mpesa/callback', async (req, res) => {
   if (!verifyWebhookSecret(req, res)) return;
   const cb = req.body?.Body?.stkCallback || {};
@@ -1339,7 +1344,7 @@ app.post('/api/rider/fare/pay/initiate', async (req, res) => {
 // Same model as card: the rider's phone gets a payment prompt, GoFair
 // collects the fare, then pays the driver (fare minus commission) to their
 // mobile money. Runs in simulation until the provider keys are set.
-const MM_LABELS = { momo: 'MTN MoMo', airtel: 'Airtel Money', mpesa: 'M-Pesa' };
+const MM_LABELS = { momo: 'MTN MoMo', airtel: 'Airtel Money', mpesa: 'M-Pesa', ecocash: 'EcoCash' };
 app.post('/api/rider/fare/mobile/initiate', async (req, res) => {
   const { threadId, riderPhone, provider, payPhone } = req.body || {};
   const t = threads.get(threadId);
@@ -1362,7 +1367,7 @@ app.post('/api/rider/fare/mobile/initiate', async (req, res) => {
     let result;
     if (provider === 'momo') result = await payments.momoRequestToPay({ amount: due, phoneNumber: phone, externalId: payment.id, payerMessage: 'GoFair trip fare', payeeNote: 'GoFair trip', country });
     else if (provider === 'airtel') result = await payments.airtelRequestToPay({ amount: due, phoneNumber: phone, reference: payment.id, country });
-    else result = await payments.mpesaRequestToPay({ amount: due, phoneNumber: phone, reference: payment.id });
+    else result = await payments.requestByProvider(provider, { amount: due, phoneNumber: phone, reference: payment.id });
     await drivers.updateCardFarePayment(payment.id, { provider_ref: result.providerReferenceId });
     const dsid = driverSocketsByDriverId.get(t.driverId);
     if (dsid) io.to(dsid).emit('trip:paymentPending', { threadId, method: MM_LABELS[provider], amount: due, currency });
@@ -1388,7 +1393,7 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
     let check;
     if (method === 'momo') check = await payments.momoGetStatus(payment.provider_ref);
     else if (method === 'airtel') check = await payments.airtelGetStatus(payment.provider_ref, (threads.get(payment.thread_id) || {}).country);
-    else if (method === 'mpesa') check = await payments.mpesaGetStatus(payment.provider_ref);
+    else if (['mpesa', 'ecocash'].includes(method)) check = await payments.statusByProvider(method, payment.provider_ref);
     else check = await payments.flwVerifyByTxRef(payment.id);
     if (check.status === 'FAILED' && method !== 'card') {
       await drivers.updateCardFarePayment(payment.id, { status: 'failed', note: 'Rider did not approve, or not enough balance.' });
@@ -1516,6 +1521,100 @@ app.delete('/api/admin/settings/radius/:country/:group', requireAdmin, async (re
 
 // Price check: agreed prices vs the rate card, per country and vehicle,
 // with a recommended new rate where they have drifted apart.
+// Go-live checklist: which outside services are really connected and
+// which still run in test (simulation) mode. Reports only on/off, never a
+// key's value.
+app.get('/api/admin/setup-status', requireAdmin, (req, res) => {
+  const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const on = (...names) => names.every(n => !!process.env[n]);
+  const providerLive = { momo: payments.MOMO_ENABLED, airtel: payments.AIRTEL_ENABLED, mpesa: payments.MPESA_ENABLED, ecocash: payments.PAYNOW_ENABLED, card: payments.FLW_ENABLED };
+  const label = { momo: 'MTN MoMo', airtel: 'Airtel Money', mpesa: 'M-Pesa', ecocash: 'EcoCash', card: 'Card / Flutterwave checkout' };
+  const countries = config.ACTIVE_COUNTRIES.map(code => {
+    const c = config.getCountry(code);
+    const methods = (c.mobileMoney || []).concat(['card']);
+    return {
+      code, name: c.name,
+      methods: methods.map(m => ({ method: m, label: label[m] || m, live: !!providerLive[m] })),
+      checkoutMobileMoney: payments.checkoutOptionsFor(c.currency).includes(',')
+    };
+  });
+  res.json({
+    baseUrl: base,
+    items: [
+      { key: 'sms', group: 'SMS & basic phones', label: "SMS (Africa's Talking)", live: sms.SMS_ENABLED,
+        detail: sms.SMS_ENABLED ? (process.env.AT_USERNAME === 'sandbox' ? 'Connected to the SANDBOX only: messages do not reach real phones.' : 'Sending real SMS.') : 'Test mode: SMS are only written to the server log. Phone-number checks are off.',
+        howTo: ["Sign up at africastalking.com and create an app (one account covers most of your countries).", 'Top up SMS credit, then copy the username and API key.', 'On Render: Environment -> add AT_USERNAME and AT_API_KEY, then save (the app restarts).', 'Optional: request a sender ID (e.g. GOFAIR) per country and set AT_SENDER_ID.'] },
+      { key: 'ussd', group: 'SMS & basic phones', label: 'USSD & SMS booking (basic phones)', live: sms.SMS_ENABLED,
+        detail: sms.SMS_ENABLED ? 'SMS is on. Booking by USSD also needs a USSD code linked to the address below.' : 'Needs SMS switched on first.',
+        howTo: ["In Africa's Talking: USSD -> request a service code per country (shared codes like *384*123# are cheapest).", `Set the USSD callback to ${base}/ussd`, `Set the incoming SMS callback (SMS -> Callback URLs) to ${base}/sms/inbound`] },
+      { key: 'momo', group: 'Payments', label: 'MTN MoMo', live: payments.MOMO_ENABLED,
+        detail: payments.MOMO_ENABLED ? 'Connected.' : 'Test mode: payments confirm themselves after a few seconds.',
+        howTo: ['Register at momodeveloper.mtn.com, subscribe to Collections, then apply for production with MTN in each country.', 'Set MOMO_SUBSCRIPTION_KEY, MOMO_API_USER, MOMO_API_KEY and MOMO_TARGET_ENVIRONMENT on Render.'] },
+      { key: 'airtel', group: 'Payments', label: 'Airtel Money', live: payments.AIRTEL_ENABLED,
+        detail: payments.AIRTEL_ENABLED ? 'Connected.' : 'Test mode.',
+        howTo: ['Register at developers.airtel.africa and request Collections for each country.', 'Set AIRTEL_CLIENT_ID, AIRTEL_CLIENT_SECRET and AIRTEL_ENVIRONMENT=production on Render.'] },
+      { key: 'mpesa', group: 'Payments', label: 'M-Pesa Kenya (Safaricom Daraja)', live: payments.MPESA_ENABLED,
+        detail: payments.MPESA_ENABLED ? 'Connected.' : 'Test mode.',
+        howTo: ['Create an app at developer.safaricom.co.ke and go live with your paybill or till number.', 'Set MPESA_CONSUMER_KEY, MPESA_CONSUMER_SECRET, MPESA_SHORTCODE, MPESA_PASSKEY and MPESA_ENVIRONMENT=production.', `Payment results come back to ${base}/webhooks/mpesa/callback`] },
+      { key: 'ecocash', group: 'Payments', label: 'EcoCash Zimbabwe (Paynow)', live: payments.PAYNOW_ENABLED,
+        detail: payments.PAYNOW_ENABLED ? 'Connected.' : 'Test mode.',
+        howTo: ['Open a merchant account at paynow.co.zw and create an integration (Settings -> Integrations).', 'Set PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY and PAYNOW_AUTH_EMAIL on Render.', 'Test with a small real payment before telling customers.'] },
+      { key: 'card', group: 'Payments', label: 'Cards + mobile money on Flutterwave checkout', live: payments.FLW_ENABLED,
+        detail: payments.FLW_ENABLED ? 'Connected. Riders in Uganda, Rwanda, Zambia, Ghana, Tanzania and Kenya also see local mobile money on the checkout page, if switched on in your Flutterwave account.' : 'Test mode. One Flutterwave account also covers mobile money where GoFair has no direct telco contract (e.g. Tanzania M-Pesa and Tigo Pesa).',
+        howTo: ['Open a business account at flutterwave.com and complete KYC.', 'Switch on card and mobile-money collections for each country in the Flutterwave dashboard.', 'Set FLUTTERWAVE_SECRET_KEY on Render.'] },
+      { key: 'android', group: 'Google Play', label: 'Android app linked to the website', live: on('ANDROID_CERT_SHA256'),
+        detail: on('ANDROID_CERT_SHA256') ? 'Google Play signing key added: the Play Store app opens full screen.' : 'Your upload key is built in. After the first Play upload, add Google Play signing key, or the Play Store app shows a browser bar.',
+        howTo: ['See android/PLAY_STORE.md in the code for the full steps.', 'Copy the SHA-256 fingerprint from Play Console -> Setup -> App signing into ANDROID_CERT_SHA256 on Render.'] },
+      { key: 'base', group: 'Basics', label: 'Public web address set', live: on('PUBLIC_BASE_URL'),
+        detail: on('PUBLIC_BASE_URL') ? process.env.PUBLIC_BASE_URL : `Not set; links in SMS use ${base}.`,
+        howTo: ['Set PUBLIC_BASE_URL=https://gofair-app.onrender.com (or your own domain) on Render.'] },
+      { key: 'trial', group: 'Basics', label: 'Free trial mode off (drivers pay commission)', live: process.env.FREE_TRIAL_MODE !== 'true',
+        detail: process.env.FREE_TRIAL_MODE === 'true' ? 'Free trial is ON: drivers are not charged commission.' : 'Commission is being charged.',
+        howTo: ['Remove FREE_TRIAL_MODE on Render when you are ready to charge commission.'] }
+    ],
+    countries
+  });
+});
+
+// ---- Account deletion (Google Play requirement) ----
+app.post('/api/account/delete-request', async (req, res) => {
+  const r = await accounts.requestDeletion(req.body || {}).catch(() => ({ error: 'Could not save your request. Please try again.' }));
+  if (r.error) return res.status(400).json(r);
+  res.json(r);
+});
+app.get('/api/admin/deletion-requests', requireAdmin, async (req, res) => res.json({ requests: await accounts.list(req.query.status || 'open') }));
+app.post('/api/admin/deletion-requests/:id/done', requireAdmin, async (req, res) => { await accounts.markDone(req.params.id); res.json({ ok: true }); });
+
+// ---- Driver recruitment page (/drive.html) ----
+app.get('/api/config/drive', async (req, res) => {
+  const passCfg = await passes.config().catch(() => ({ enabled: false, prices: {} }));
+  const carRate = await drivers.getEffectiveCommissionRate('ride', 'car').catch(() => null);
+  const motoRate = await drivers.getEffectiveCommissionRate('ride', 'motorcycle').catch(() => null);
+  res.json({
+    freeTrial: process.env.FREE_TRIAL_MODE === 'true',
+    countries: config.ACTIVE_COUNTRIES.map(code => {
+      const c = config.getCountry(code);
+      return {
+        code, name: c.name, flag: c.flag, currency: c.currency,
+        commissionPct: carRate != null ? Math.round(carRate * 1000) / 10 : null,
+        motoCommissionPct: motoRate != null ? Math.round(motoRate * 1000) / 10 : null,
+        pass: passCfg.enabled && passCfg.prices[code] ? passCfg.prices[code] : null,
+        documents: Object.values(c.documentLabels || {}),
+        mobileMoney: c.mobileMoney || []
+      };
+    })
+  });
+});
+
+// Sends one real test SMS so the owner can see it arrive.
+app.post('/api/admin/setup/test-sms', requireAdmin, async (req, res) => {
+  const { phone, country } = req.body || {};
+  if (!phone || !config.isValidCountry(country)) return res.status(400).json({ error: 'Enter a phone number and pick its country.' });
+  const r = await sms.sendSms([phone], 'GoFair test message: SMS is working.', country);
+  if (r.simulated) return res.json({ ok: false, note: 'SMS is in test mode, so nothing was sent. Add AT_USERNAME and AT_API_KEY on Render first.' });
+  res.json({ ok: r.sent > 0, note: r.sent > 0 ? 'Sent. It should arrive within a minute.' : "Africa's Talking did not accept the message: " + (r.error || 'check your SMS credit and the number.') });
+});
+
 app.get('/api/admin/price-check', requireAdmin, async (req, res) => {
   try { res.json(await pricecheck.priceCheck()); }
   catch (e) { console.error('price-check', e); res.status(500).json({ error: 'Could not run the price check.' }); }
@@ -2914,7 +3013,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       let r;
       if (method === 'momo') r = await payments.momoRequestToPay({ amount, phoneNumber: payPhone || ph, externalId: txId, payerMessage: 'GoFair wallet top-up', payeeNote: 'GoFair wallet', country });
       else if (method === 'airtel') r = await payments.airtelRequestToPay({ amount, phoneNumber: payPhone || ph, reference: txId, country });
-      else if (method === 'mpesa') r = await payments.mpesaRequestToPay({ amount, phoneNumber: payPhone || ph, reference: txId });
+      else if (['mpesa', 'ecocash'].includes(method)) r = await payments.requestByProvider(method, { amount, phoneNumber: payPhone || ph, reference: txId });
       else r = await payments.flwInitiatePayment({ amount, currency: cur, txRef: txId, customerPhone: ph, customerName: socket.data.name || 'Customer' });
       await customer.setTopupRef(txId, r.providerReferenceId || txId);
       reply({ ok: true, txId, simulated: !!r.simulated, checkoutLink: r.link || null });
@@ -2930,7 +3029,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
     try {
       if (tx.method === 'momo') check = await payments.momoGetStatus(tx.provider_ref);
       else if (tx.method === 'airtel') check = await payments.airtelGetStatus(tx.provider_ref, socket.data.country);
-      else if (tx.method === 'mpesa') check = await payments.mpesaGetStatus(tx.provider_ref);
+      else if (['mpesa', 'ecocash'].includes(tx.method)) check = await payments.statusByProvider(tx.method, tx.provider_ref);
       else check = await payments.flwVerifyByTxRef(tx.id);
     } catch (e) { return reply({ status: 'pending' }); }
     if (check.status === 'SUCCESSFUL') await customer.finishTopup(txId, true);
@@ -3240,6 +3339,7 @@ initSchema()
   .then(() => food.initFood())
   .then(() => customer.initCustomer())
   .then(() => passes.initPasses())
+  .then(() => accounts.initAccounts())
   .then(() => pool.query(`CREATE TABLE IF NOT EXISTS driver_sms_alerts (driver_id TEXT PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT TRUE, lat DOUBLE PRECISION, lng DOUBLE PRECISION, last_sent BIGINT, updated_at BIGINT NOT NULL)`))
   .then(() => loadPhonePrivacy())
   .then(() => {

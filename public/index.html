@@ -230,6 +230,7 @@
   .mm-pay-btns .mm-momo{background:#FFCC00;color:#1B1B1B;}
   .mm-pay-btns .mm-airtel{background:#E40000;color:#fff;}
   .mm-pay-btns .mm-mpesa{background:#4CAF50;color:#fff;}
+  .mm-pay-btns .mm-ecocash{background:#0B3D91;color:#fff;}
   .mm-phone{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px;font-size:15px;font-family:inherit;box-sizing:border-box;}
   .pp-row{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none;}
   .pp-row::-webkit-scrollbar{display:none;}
@@ -458,6 +459,7 @@
       <div class="lang-row"><span>🗣️ <span data-i18n="lang.label">Language</span></span><select class="lang-select" aria-label="Language"></select></div>
       <div class="lang-note hidden"></div>
       <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:12px;"><input type="checkbox" class="data-saver-toggle"> <span data-i18n="home.dataSaver">📶 Data saver (for weak or expensive internet)</span></label>
+      <p class="sub" style="margin-top:14px;font-size:12px;"><a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="/delete-account.html" target="_blank" rel="noopener">Delete my account</a></p>
     </div>
 
     <div id="stepBookings" class="hidden">
@@ -761,6 +763,7 @@
       </div>
       <button class="btn btn-outline" id="btnCheckStatus">Check status</button>
       <button class="btn btn-danger" id="btnDriverLogout" style="margin-top:8px;">Log out</button>
+      <p class="sub" style="margin-top:10px;font-size:12px;text-align:center;"><a href="/privacy.html" target="_blank" rel="noopener">Privacy policy</a> · <a href="/delete-account.html?role=driver" target="_blank" rel="noopener">Delete my account</a></p>
     </div>
 
     <!-- Rejected -->
@@ -813,6 +816,7 @@
           <button class="btn btn-primary" id="btnTopupMomo" style="margin-top:0;">Pay with MTN MoMo</button>
           <button class="btn btn-primary" id="btnTopupAirtel" style="margin-top:0;background:var(--rust);">Pay with Airtel Money</button>
           <button class="btn btn-primary hidden" id="btnTopupMpesa" style="margin-top:0;background:#3BA935;">Pay with M-Pesa</button>
+          <button class="btn btn-primary hidden" id="btnTopupEcocash" style="margin-top:0;background:#0B3D91;">Pay with EcoCash</button>
         </div>
         <div class="provider-row">
           <button class="btn btn-primary" id="btnTopupCard" style="margin-top:0;background:var(--asphalt);">Pay with Visa / Mastercard</button>
@@ -2541,7 +2545,8 @@ async function loadReferral(){
       <button class="btn btn-outline" id="btnShareReferral" style="margin-top:4px;">Share my code</button>`;
     card.classList.remove('hidden');
     card.querySelector('#btnShareReferral').onclick = async ()=>{
-      const text = `Drive or deliver with GoFair — passengers name their price and you keep more. Register at ${location.origin} and enter my code ${r.code}.`;
+      const link = `${location.origin}/drive.html?ref=${encodeURIComponent(r.code)}${myCountry ? '&c=' + encodeURIComponent(myCountry) : ''}`;
+      const text = `Drive or deliver with GoFair and keep more of every fare. Sign up here (my code ${r.code} is added for you): ${link}`;
       if (navigator.share){ try{ await navigator.share({ title:'Join GoFair', text }); return; }catch(e){} }
       window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
     };
@@ -3310,6 +3315,8 @@ if ('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('message', (e)=>{ if (e.data?.type === 'open' && /provider/.test(e.data.url || '') && role !== 'driver') document.getElementById('btnDriverMode').click(); });
 }
 if (/[?&]provider=1/.test(location.search)) setTimeout(()=> document.getElementById('btnDriverMode')?.click(), 600);
+// Links from the driver sign-up page carry a referral code (?ref=CODE).
+{ const ref = new URLSearchParams(location.search).get('ref'); const el = document.getElementById('regReferral'); if (ref && el) el.value = ref.toUpperCase().slice(0, 20); }
 function b64ToUint8(b64){ const pad = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + pad).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from([...raw].map(c=>c.charCodeAt(0))); }
 async function enablePush(who){
   try{
@@ -3736,7 +3743,7 @@ async function pollCardPayment(paymentId){
 }
 
 // ---- Pay the fare by mobile money ----
-const MM_NAMES = { momo:'MTN MoMo', airtel:'Airtel Money', mpesa:'M-Pesa', card:'card', cash:'cash', business:'business account', wallet:'GoFair wallet' };
+const MM_NAMES = { momo:'MTN MoMo', airtel:'Airtel Money', mpesa:'M-Pesa', ecocash:'EcoCash', card:'card', cash:'cash', business:'business account', wallet:'GoFair wallet' };
 function payMethodName(m){ return MM_NAMES[m] || m || 'cash'; }
 function countryMobileMoney(){
   const c = (window.__countryCfg || []).find(x=> x.code === myCountry);
@@ -5295,12 +5302,13 @@ async function startProviderTopup(provider){
 document.getElementById('btnTopupMomo').onclick = ()=> startProviderTopup('momo');
 document.getElementById('btnTopupAirtel').onclick = ()=> startProviderTopup('airtel');
 document.getElementById('btnTopupMpesa').onclick = ()=> startProviderTopup('mpesa');
+document.getElementById('btnTopupEcocash').onclick = ()=> startProviderTopup('ecocash');
 
 // Only show the mobile money services that actually operate in the
 // driver's country (e.g. M-Pesa + Airtel in Kenya, MTN only in South Sudan).
 function applyMobileMoneyButtons(services){
   if (!Array.isArray(services)) return;
-  [['momo','btnTopupMomo'],['airtel','btnTopupAirtel'],['mpesa','btnTopupMpesa']].forEach(([code,id])=>{
+  [['momo','btnTopupMomo'],['airtel','btnTopupAirtel'],['mpesa','btnTopupMpesa'],['ecocash','btnTopupEcocash']].forEach(([code,id])=>{
     document.getElementById(id).classList.toggle('hidden', !services.includes(code));
   });
 }

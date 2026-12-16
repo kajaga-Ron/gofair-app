@@ -306,6 +306,93 @@ function mapMpesaResultCode(code) {
   return String(code) === '0' ? 'SUCCESSFUL' : 'FAILED'; // 1032 = cancelled, 1037 = no response, 2001 = wrong PIN, 1 = insufficient funds
 }
 
+// ==================== EcoCash (Zimbabwe) via Paynow ====================
+//
+// Paynow "Mobile Express Checkout": GoFair asks Paynow to send an EcoCash
+// prompt to the customer's phone, then polls Paynow until it is paid.
+// Same caution as above: written from Paynow's published API and NOT yet
+// tested against a live Paynow account. Test with a Paynow integration in
+// test mode first (test mode only accepts the merchant's own email as
+// authemail).
+//
+// Env vars:
+//   PAYNOW_INTEGRATION_ID, PAYNOW_INTEGRATION_KEY  from Paynow: Settings -> Integrations
+//   PAYNOW_AUTH_EMAIL  the email registered on the Paynow account
+const PAYNOW_ENABLED = !!(process.env.PAYNOW_INTEGRATION_ID && process.env.PAYNOW_INTEGRATION_KEY);
+if (!PAYNOW_ENABLED) console.warn('⚠ Paynow credentials not set — EcoCash payments run in SIMULATION MODE (see payments.js).');
+const PAYNOW_URL = 'https://www.paynow.co.zw/interface/remotetransaction';
+
+// Paynow signs every message: SHA-512 of all the values in order, then the
+// integration key, in upper-case hex.
+function paynowHash(values) {
+  return crypto.createHash('sha512').update(values.join('') + process.env.PAYNOW_INTEGRATION_KEY, 'utf8').digest('hex').toUpperCase();
+}
+function paynowParse(text) {
+  const out = {};
+  for (const [k, v] of new URLSearchParams(text)) out[k.toLowerCase()] = v;
+  return out;
+}
+function paynowVerified(msg) {
+  if (!msg.hash) return false;
+  const values = Object.entries(msg).filter(([k]) => k !== 'hash').map(([, v]) => v);
+  return paynowHash(values) === String(msg.hash).toUpperCase();
+}
+
+async function ecocashRequestToPay({ amount, phoneNumber, reference }) {
+  if (!PAYNOW_ENABLED) return simulateProvider('ecocash', reference);
+  const base = (process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com').replace(/\/$/, '');
+  const local = '0' + normalizeMsisdn(phoneNumber, 'ZW').replace(/^263/, ''); // Paynow wants 0771234567
+  const fields = [
+    ['id', process.env.PAYNOW_INTEGRATION_ID],
+    ['reference', reference],
+    ['amount', Number(amount).toFixed(2)],
+    ['additionalinfo', 'GoFair payment'],
+    ['returnurl', base + '/'],
+    ['resulturl', base + '/webhooks/paynow'],
+    ['authemail', process.env.PAYNOW_AUTH_EMAIL || ''],
+    ['phone', local],
+    ['method', 'ecocash'],
+    ['status', 'Message']
+  ];
+  const body = new URLSearchParams(fields);
+  body.set('hash', paynowHash(fields.map(f => f[1])));
+  const res = await fetch(PAYNOW_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body,
+    signal: AbortSignal.timeout(20000)
+  });
+  const msg = paynowParse(await res.text());
+  if (String(msg.status).toLowerCase() !== 'ok' || !msg.pollurl) {
+    throw new Error(`Paynow EcoCash request failed: ${msg.error || msg.status || res.status}`);
+  }
+  if (!paynowVerified(msg)) throw new Error('Paynow reply failed its signature check');
+  return { providerReferenceId: msg.pollurl, provider: 'ecocash', simulated: false };
+}
+
+async function ecocashGetStatus(pollUrl) {
+  if (!PAYNOW_ENABLED) return simulateStatusCheck(pollUrl);
+  if (!/^https:\/\/www\.paynow\.co\.zw\//.test(String(pollUrl))) return { status: 'FAILED', raw: { reason: 'bad poll url' } };
+  const res = await fetch(pollUrl, { method: 'POST', signal: AbortSignal.timeout(15000) });
+  const msg = paynowParse(await res.text());
+  if (!paynowVerified(msg)) return { status: 'PENDING', raw: { reason: 'unsigned reply' } };
+  const st = String(msg.status || '').toLowerCase();
+  if (['paid', 'awaiting delivery', 'delivered'].includes(st)) return { status: 'SUCCESSFUL', amount: Number(msg.amount), raw: msg };
+  if (['cancelled', 'failed', 'disputed', 'refunded'].includes(st)) return { status: 'FAILED', raw: msg };
+  return { status: 'PENDING', raw: msg };
+}
+
+// One entry point for the phone-prompt services that share the same
+// "request, then poll" shape. Used where M-Pesa and EcoCash are handled.
+function requestByProvider(provider, { amount, phoneNumber, reference }) {
+  if (provider === 'ecocash') return ecocashRequestToPay({ amount, phoneNumber, reference });
+  return mpesaRequestToPay({ amount, phoneNumber, reference });
+}
+function statusByProvider(provider, ref) {
+  if (provider === 'ecocash') return ecocashGetStatus(ref);
+  return mpesaGetStatus(ref);
+}
+
 // ==================== Simulation mode ====================
 
 const simulatedTransactions = new Map(); // referenceId -> { status, resolveAt }
@@ -342,6 +429,19 @@ if (!FLW_ENABLED) console.warn('⚠ Flutterwave credentials not set — card pay
 
 const FLW_BASE = 'https://api.flutterwave.com/v3';
 
+// Ways to pay on Flutterwave's own checkout page, by currency: card
+// everywhere, plus the local mobile money Flutterwave collects in that
+// country. This is how riders in Tanzania (M-Pesa, Tigo Pesa, Halopesa)
+// and others can pay by mobile money without a direct telco contract.
+// Only the options switched on for your Flutterwave account will show.
+const FLW_LOCAL_OPTIONS = {
+  UGX: 'mobilemoneyuganda', RWF: 'mobilemoneyrwanda', ZMW: 'mobilemoneyzambia',
+  GHS: 'mobilemoneyghana', TZS: 'mobilemoneytanzania', KES: 'mpesa', NGN: 'banktransfer,ussd'
+};
+function checkoutOptionsFor(currency) {
+  return ['card', FLW_LOCAL_OPTIONS[currency]].filter(Boolean).join(',');
+}
+
 // Creates a payment session. `txRef` is OUR reference (e.g. a ledger or
 // card_fare_payments row id) — Flutterwave echoes it back on
 // verification so we can match the payment to the right record.
@@ -358,7 +458,8 @@ async function flwInitiatePayment({ amount, currency, txRef, customerEmail, cust
       tx_ref: txRef,
       amount: String(amount),
       currency,
-      redirect_url: redirectUrl || 'https://example.com/payment-complete',
+      redirect_url: redirectUrl || `${(process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com').replace(/\/$/, '')}/?paid=1`,
+      payment_options: checkoutOptionsFor(currency),
       customer: {
         email: customerEmail || 'rider@gofair.app', // Flutterwave requires an email even where the app itself doesn't collect one
         phonenumber: customerPhone,
@@ -434,7 +535,8 @@ function simulateFlwPayout(reference) {
   return Promise.resolve({ transferId: `sim_${reference}`, simulated: true });
 }
 module.exports = {
-  MOMO_ENABLED, AIRTEL_ENABLED, MPESA_ENABLED, FLW_ENABLED,
+  MOMO_ENABLED, AIRTEL_ENABLED, MPESA_ENABLED, FLW_ENABLED, PAYNOW_ENABLED,
+  ecocashRequestToPay, ecocashGetStatus, requestByProvider, statusByProvider, checkoutOptionsFor,
   normalizeMsisdn,
   momoRequestToPay, momoGetStatus,
   airtelRequestToPay, airtelGetStatus,

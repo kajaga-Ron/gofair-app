@@ -1373,3 +1373,22 @@ Bicycle and on-foot couriers used to fall back to the car rate. Each
 country now gets its own lower rates: bicycle 70% and on foot 50% of that
 country's motorbike rate (`LIGHT_COURIER_SHARE` in `config.js`). They show
 in Admin -> Rates and the Price check, and can be overridden per country.
+
+## Go-live: payments, SMS, Play Store, driver recruitment (Dec 2026)
+
+- **Admin → ✅ Go-live checklist** shows which services are really connected
+  (SMS, USSD, MTN MoMo, Airtel, M-Pesa, EcoCash, Flutterwave, Android link)
+  and which still run in test mode, with the steps to switch each on. It has a
+  "Send test SMS" button, a per-country list of ways to pay, and the account
+  deletion requests.
+- **EcoCash (Zimbabwe)** through Paynow: set `PAYNOW_INTEGRATION_ID`,
+  `PAYNOW_INTEGRATION_KEY`, `PAYNOW_AUTH_EMAIL`. Test mode until then.
+- **Flutterwave checkout** now also offers local mobile money (Uganda, Rwanda,
+  Zambia, Ghana, Tanzania, Kenya M-Pesa; bank transfer/USSD in Nigeria) and
+  returns riders to GoFair after paying (was a placeholder address).
+- **Google Play:** app targets Android 16 (API 36); full steps and store
+  listing text in `android/PLAY_STORE.md`. New pages: `/privacy.html` and
+  `/delete-account.html` (both linked from the app's account screens).
+- **Driver recruitment page:** `/drive.html` (earnings calculator, documents
+  per country, WhatsApp share). `?c=UG` picks the country and `?ref=CODE` fills
+  the referral code on sign-up. Drivers' "Share my code" now sends this page.

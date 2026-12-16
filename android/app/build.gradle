@@ -7,11 +7,11 @@ def siteHost = 'gofair-app.onrender.com'
 
 android {
     namespace 'africa.gofair.app'
-    compileSdk 34
+    compileSdk 36
     defaultConfig {
         applicationId 'africa.gofair.app'
         minSdk 21
-        targetSdk 34
+        targetSdk 36
         // CI sets these from the GitHub run number so every build can be uploaded.
         versionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
         versionName = (System.getenv('VERSION_NAME') ?: '1.0.0')

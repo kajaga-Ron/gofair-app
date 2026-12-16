@@ -157,7 +157,7 @@ const COUNTRIES = {
     mapCenter: [-17.8292, 31.0522], // Harare
     ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '999', // police / general emergency line
-    mobileMoney: [], // EcoCash not integrated yet — card + manual top-up only
+    mobileMoney: ['ecocash'], // EcoCash through Paynow (PAYNOW_INTEGRATION_ID/KEY); OneMoney / InnBucks not integrated
     rates: {
       motorcycle: { base: 0.5, perKm: 0.3 },
       car: { base: 1, perKm: 0.6 },

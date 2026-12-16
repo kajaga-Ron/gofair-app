@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drive with GoFair: keep more of every fare</title>
+<meta name="description" content="Drive or deliver with GoFair. 7% commission, or nothing with a day or week pass. Sign up in minutes.">
+<meta property="og:title" content="Drive with GoFair: keep more of every fare">
+<meta property="og:description" content="7% commission, or nothing with a day or week pass. Rides, deliveries and cargo.">
+<link rel="icon" href="/icons/icon-192.png">
+<style>
+:root{--asphalt:#1C1F26;--paper:#F7F4EE;--amber:#F2A93B;--amber-deep:#C77F16;--teal:#2F7A5E;--rust:#C1442B;--ink-soft:#6B6F76;--line:rgba(28,31,38,.12)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--paper);color:var(--asphalt);line-height:1.5}
+.hero{background:var(--asphalt);color:var(--paper);padding:34px 20px 30px}
+.wrap{max-width:760px;margin:0 auto}
+.hero h1{font-size:30px;line-height:1.15;margin:0 0 10px}
+.hero p{margin:0;color:#D8D4CB;font-size:16px}
+.big{font-size:46px;font-weight:800;color:var(--amber);line-height:1}
+.pill{display:inline-block;background:rgba(242,169,59,.15);color:var(--amber);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;margin-bottom:12px}
+section{padding:22px 20px}
+h2{font-size:20px;margin:0 0 10px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+label{font-weight:600;font-size:14px;display:block;margin-bottom:4px}
+select,input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px;font-size:16px;font-family:inherit;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.res{display:grid;gap:8px;margin-top:14px}
+.res div{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:10px;background:var(--paper);font-variant-numeric:tabular-nums}
+.res .us{background:#E7F3EE;font-weight:700}
+.res .gain{background:#FFF6E5;font-weight:800}
+.note{color:var(--ink-soft);font-size:13px}
+ul.ticks{list-style:none;padding:0;margin:0}
+ul.ticks li{padding:7px 0 7px 28px;position:relative;border-bottom:1px solid var(--line)}
+ul.ticks li:before{content:"✓";position:absolute;left:4px;color:var(--teal);font-weight:800}
+.cta{display:block;text-align:center;background:var(--amber);color:var(--asphalt);font-weight:800;font-size:17px;padding:15px;border-radius:14px;text-decoration:none;margin-top:6px}
+.cta.alt{background:#25D366;color:#fff}
+.banner{background:#FFF6E5;border:1px solid #F2D29B;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-size:15px}
+@media (max-width:420px){.hero h1{font-size:25px}.row{grid-template-columns:1fr}}
+</style></head><body>
+<div class="hero"><div class="wrap">
+  <span class="pill">For drivers, riders, couriers and truck owners</span>
+  <h1>Drive with GoFair.<br>Keep more of every fare.</h1>
+  <p><span class="big" id="hCommission">7%</span> commission, or <b style="color:#fff">nothing</b> on a day or week pass.</p>
+</div></div>
+
+<div class="wrap">
+<section>
+  <div class="banner" id="exitBanner" hidden></div>
+  <div class="card">
+    <label for="country">Your country</label>
+    <select id="country"></select>
+  </div>
+
+  <h2>What you keep</h2>
+  <div class="card">
+    <div class="row">
+      <div><label for="fares">Fares you earn in a week (<span class="cur">MWK</span>)</label><input id="fares" type="number" inputmode="numeric" min="0"></div>
+      <div><label for="other">Commission on other apps</label>
+        <select id="other"><option value="15">15%</option><option value="20" selected>20%</option><option value="25">25%</option><option value="30">30%</option></select></div>
+    </div>
+    <div class="res">
+      <div class="us"><span>GoFair at <span class="pct">7</span>%</span><span id="keepUs">–</span></div>
+      <div id="passRow"><span>GoFair with a week pass (<span id="passPrice">–</span>)</span><span id="keepPass">–</span></div>
+      <div><span>An app taking <span id="otherPct">20</span>%</span><span id="keepOther">–</span></div>
+      <div class="gain"><span>Extra in your pocket each month</span><span id="gain">–</span></div>
+    </div>
+    <p class="note">Estimate before fuel and costs. Commission is charged on rides and deliveries; a pass replaces it for the day or week you buy.</p>
+  </div>
+
+  <h2>Why drivers choose GoFair</h2>
+  <div class="card"><ul class="ticks">
+    <li><b>You agree the price.</b> Riders offer a fare and you accept or counter. Offers that are too low are blocked before they reach you.</li>
+    <li><b>More kinds of work.</b> Rides, parcel deliveries, cargo and trucks, food and market orders, shared intercity seats.</li>
+    <li><b>Customers without smartphones</b> can book you by SMS or USSD.</li>
+    <li><b>Women drivers</b> can take women-only trips.</li>
+    <li><b>Safety:</b> start codes, an emergency button and a safety desk that answers.</li>
+    <li id="mmLine"><b>Get paid your way:</b> cash or mobile money.</li>
+  </ul></div>
+
+  <h2>What you need</h2>
+  <div class="card"><ul class="ticks" id="docs">
+    <li>A smartphone with internet</li>
+  </ul></div>
+
+  <a class="cta" id="signup" href="/?provider=1">Sign up now: it takes about 5 minutes</a>
+  <a class="cta alt" id="share" href="#" target="_blank" rel="noopener" style="margin-top:10px;">Share with a driver on WhatsApp</a>
+  <p class="note" style="text-align:center;margin-top:10px;" id="refNote" hidden></p>
+</section>
+</div>
+
+<script>
+const q = new URLSearchParams(location.search);
+const ref = (q.get('ref') || '').toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+const EXITED = { UG: 'Uganda', NG: 'Nigeria' };
+let data = null;
+const fmt = (n) => Math.round(n).toLocaleString();
+
+function current(){ return data.countries.find(c => c.code === document.getElementById('country').value) || data.countries[0]; }
+
+function render(){
+  const c = current();
+  const pct = c.commissionPct != null ? c.commissionPct : 7;
+  document.getElementById('hCommission').textContent = (data.freeTrial ? 0 : pct) + '%';
+  document.querySelectorAll('.pct').forEach(e => e.textContent = data.freeTrial ? 0 : pct);
+  document.querySelectorAll('.cur').forEach(e => e.textContent = c.currency);
+  const fares = Number(document.getElementById('fares').value) || 0;
+  const other = Number(document.getElementById('other').value);
+  document.getElementById('otherPct').textContent = other;
+  const keepUs = fares * (1 - (data.freeTrial ? 0 : pct) / 100);
+  const keepOther = fares * (1 - other / 100);
+  document.getElementById('keepUs').textContent = `${c.currency} ${fmt(keepUs)}`;
+  document.getElementById('keepOther').textContent = `${c.currency} ${fmt(keepOther)}`;
+  const passRow = document.getElementById('passRow');
+  let best = keepUs;
+  if (c.pass && c.pass.week && !data.freeTrial){
+    passRow.hidden = false;
+    const keepPass = fares - c.pass.week;
+    document.getElementById('passPrice').textContent = `${c.currency} ${fmt(c.pass.week)}`;
+    document.getElementById('keepPass').textContent = `${c.currency} ${fmt(keepPass)}`;
+    best = Math.max(best, keepPass);
+  } else passRow.hidden = true;
+  document.getElementById('gain').textContent = `${c.currency} ${fmt(Math.max(0, best - keepOther) * 52 / 12)}`;
+
+  const docs = document.getElementById('docs');
+  docs.replaceChildren();
+  ['A smartphone with internet', ...c.documents.map(d => `Your ${d} (a clear photo)`), 'A selfie, to confirm it is you', 'For drivers: your vehicle plate number, make and colour'].forEach(t => {
+    const li = document.createElement('li'); li.textContent = t; docs.append(li);
+  });
+  const MM = { momo: 'MTN MoMo', airtel: 'Airtel Money', mpesa: 'M-Pesa', ecocash: 'EcoCash' };
+  const mm = c.mobileMoney.map(m => MM[m] || m);
+  document.getElementById('mmLine').lastChild.textContent = mm.length ? ` cash or ${mm.join(', ')}.` : ' cash, or card through the app.';
+
+  const b = document.getElementById('exitBanner');
+  if (EXITED[c.code]){ b.hidden = false; b.textContent = `Uber stopped operating in ${EXITED[c.code]} in September 2026. If you drove with it, you can be on GoFair today, with the same phone and documents.`; }
+  else b.hidden = true;
+
+  const signup = new URL('/', location.origin);
+  signup.searchParams.set('provider', '1');
+  if (ref) signup.searchParams.set('ref', ref);
+  document.getElementById('signup').href = signup.pathname + signup.search;
+  const page = new URL('/drive.html', location.origin);
+  page.searchParams.set('c', c.code);
+  if (ref) page.searchParams.set('ref', ref);
+  const msg = `Drive with GoFair in ${c.name}: ${data.freeTrial ? 0 : pct}% commission, or nothing with a pass. Sign up here: ${page.href}`;
+  document.getElementById('share').href = 'https://wa.me/?text=' + encodeURIComponent(msg);
+  const rn = document.getElementById('refNote');
+  if (ref){ rn.hidden = false; rn.textContent = `Referral code ${ref} will be added to your sign-up.`; } else rn.hidden = true;
+}
+
+fetch('/api/config/drive').then(r => r.json()).then(d => {
+  data = d;
+  const sel = document.getElementById('country');
+  d.countries.forEach(c => { const o = document.createElement('option'); o.value = c.code; o.textContent = `${c.flag || ''} ${c.name}`; sel.append(o); });
+  const want = (q.get('c') || '').toUpperCase();
+  if (d.countries.some(c => c.code === want)) sel.value = want;
+  const DEFAULT_FARES = { UG: 400000, ZM: 1500, MW: 150000, BW: 1500, ZW: 120, RW: 100000, KE: 12000, SS: 600000, TZ: 250000, NG: 90000, GH: 900, MZ: 6000, NA: 1800 };
+  const setFares = () => { document.getElementById('fares').value = DEFAULT_FARES[sel.value] || 1000; };
+  setFares();
+  sel.onchange = () => { setFares(); render(); };
+  document.getElementById('fares').oninput = render;
+  document.getElementById('other').onchange = render;
+  render();
+}).catch(() => { document.getElementById('docs').insertAdjacentHTML('beforeend', '<li>Could not load country details. Please refresh.</li>'); });
+</script>
+</body></html>

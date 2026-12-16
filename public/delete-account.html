@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your GoFair account</title>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#F7F4EE;color:#1C1F26;line-height:1.5}
+main{max-width:520px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 6px}.sub{color:#6B6F76;font-size:14px}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}
+input,select,textarea{width:100%;box-sizing:border-box;border:1.5px solid rgba(28,31,38,.15);border-radius:12px;padding:11px;font-size:15px;font-family:inherit;background:#fff}
+button{margin-top:18px;width:100%;border:0;border-radius:12px;padding:13px;font-size:16px;font-weight:700;background:#C1442B;color:#fff;cursor:pointer;font-family:inherit}
+[hidden]{display:none!important}
+.ok{background:#E7F3EE;border-radius:12px;padding:14px;margin-top:16px}.err{color:#B42318;font-size:14px;margin-top:10px}
+a{color:#C77F16}
+</style></head><body><main>
+<h1>Delete your GoFair account</h1>
+<p class="sub">Send this form and GoFair will delete your account and personal details. We will call or message the number below to confirm it is really you, then finish within 30 days. Records we must keep by law (for example payments) are kept only as long as required. See the <a href="/privacy.html">privacy policy</a>.</p>
+<form id="f">
+  <label for="phone">Phone number on your account</label>
+  <input id="phone" type="tel" autocomplete="tel" required placeholder="e.g. 0991 234 567">
+  <label for="role">Account type</label>
+  <select id="role"><option value="rider">Rider / customer</option><option value="driver">Driver / provider</option></select>
+  <label for="country">Country</label>
+  <select id="country"></select>
+  <label for="note">Anything we should know? (optional)</label>
+  <textarea id="note" rows="3" maxlength="300"></textarea>
+  <button type="submit">Request account deletion</button>
+  <div class="err" id="err"></div>
+</form>
+<div class="ok" id="ok" hidden>Thank you. Your request has been received. We will contact you on that number to confirm, then delete your account.</div>
+</main>
+<script>
+const q = new URLSearchParams(location.search);
+if (q.get('role') === 'driver') document.getElementById('role').value = 'driver';
+fetch('/api/config/countries').then(r=>r.json()).then(d=>{
+  const sel = document.getElementById('country');
+  (d.countries||[]).forEach(c=>{ const o=document.createElement('option'); o.value=c.code; o.textContent=`${c.flag||''} ${c.name}`; sel.append(o); });
+}).catch(()=>{});
+document.getElementById('f').onsubmit = async (e)=>{
+  e.preventDefault();
+  const err = document.getElementById('err'); err.textContent = '';
+  const body = { phone: document.getElementById('phone').value, role: document.getElementById('role').value, country: document.getElementById('country').value, note: document.getElementById('note').value };
+  try{
+    const r = await fetch('/api/account/delete-request', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok || d.error){ err.textContent = d.error || 'Could not send. Please try again.'; return; }
+    document.getElementById('f').hidden = true; document.getElementById('ok').hidden = false;
+  }catch(x){ err.textContent = 'No connection. Please try again.'; }
+};
+</script></body></html>

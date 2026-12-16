@@ -84,6 +84,7 @@
       <button data-section="promos">Promo codes</button>
       <button data-section="biz">Business accounts</button>
       <button data-section="rates">Rates &amp; commission</button>
+      <button data-section="setup">✅ Go-live checklist</button>
     </div>
 
     <div id="driversSection">
@@ -261,6 +262,24 @@
       <div id="bizList"></div>
     </div>
 
+    <div id="setupSection" class="hidden">
+      <h1>Go-live checklist</h1>
+      <p class="sub">Which outside services are really connected. Anything marked "Test mode" only pretends: payments confirm themselves and SMS are not sent. Keys are added on Render (Environment), never here.</p>
+      <div id="setupItems"><p class="sub">Loading…</p></div>
+      <h2 style="margin-top:22px;font-size:16px;">Send a test SMS</h2>
+      <div class="card"><div class="fgrid">
+        <label>Phone<input id="tsPhone" type="tel" placeholder="e.g. 0991 234 567"></label>
+        <label>Country<select id="tsCountry"></select></label>
+      </div>
+      <button class="btn" id="tsSend" style="margin-top:8px;">Send test SMS</button>
+      <p class="sub" id="tsNote" style="margin-top:6px;"></p></div>
+      <h2 style="margin-top:22px;font-size:16px;">How riders and drivers can pay, by country</h2>
+      <div id="setupCountries"></div>
+      <h2 style="margin-top:22px;font-size:16px;">Account deletion requests</h2>
+      <p class="sub">From the app and gofair-app.onrender.com/delete-account.html (Google Play requires this). Call the number to confirm it is really them, remove the account, then mark it done. Google expects it handled within 30 days.</p>
+      <div id="delReqs"></div>
+    </div>
+
     <div id="ratesSection" class="hidden">
       <h1>Rates &amp; commission</h1>
       <p class="sub">Change a price here and it applies immediately — no code change or redeploy needed. A pink dot means this number has been changed from the built-in default.</p>
@@ -423,6 +442,8 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
     if (section === 'scores') loadScores();
     if (section === 'promos') loadPromos();
     if (section === 'biz') loadBiz();
+    document.getElementById('setupSection').classList.toggle('hidden', section!=='setup');
+    if (section === 'setup'){ loadSetup(); loadDeletionRequests(); }
     if (section === 'women') loadWomen();
     if (section === 'selfies') loadSelfieChecks();
     if (section === 'topups') loadTopups();
@@ -437,6 +458,41 @@ const PC_VERDICT = {
   in_line:  { label: 'In line', color: 'var(--teal)' },
   not_enough_data: { label: 'Not enough trips yet', color: 'var(--ink-soft)' }
 };
+async function loadSetup(){
+  const box = document.getElementById('setupItems');
+  const res = await fetch('/api/admin/setup-status', { headers: { Authorization: `Bearer ${adminToken}` } });
+  if (!res.ok){ box.innerHTML = '<p class="sub">Could not load the checklist.</p>'; return; }
+  const d = await res.json();
+  const groups = [...new Set(d.items.map(i=>i.group))];
+  box.innerHTML = groups.map(g=>`<h2 style="margin-top:18px;font-size:15px;">${escapeHtml(g)}</h2>` + d.items.filter(i=>i.group===g).map(i=>`
+    <div class="card" style="padding:12px 14px;margin-bottom:8px;border-left:5px solid ${i.live?'#2F7A5E':'#D97706'}">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><b>${escapeHtml(i.label)}</b><span style="font-size:12px;font-weight:700;color:${i.live?'#2F7A5E':'#B45309'}">${i.live?'✅ Live':'⚠️ Test mode / not set'}</span></div>
+      <p class="sub" style="margin:4px 0 0;">${escapeHtml(i.detail)}</p>
+      ${i.live && i.key!=='ussd' ? '' : `<details style="margin-top:6px;font-size:13px;"><summary>How to switch it on</summary><ol style="margin:6px 0 0 18px;padding:0;">${i.howTo.map(h=>`<li>${escapeHtml(h)}</li>`).join('')}</ol></details>`}
+    </div>`).join('')).join('');
+  const sel = document.getElementById('tsCountry');
+  if (!sel.options.length) sel.innerHTML = d.countries.map(c=>`<option value="${c.code}">${escapeHtml(c.name)}</option>`).join('');
+  document.getElementById('setupCountries').innerHTML = `<table class="st"><tr><th>Country</th><th>Ways to pay</th></tr>${d.countries.map(c=>`<tr><td>${escapeHtml(c.name)}</td><td>${c.methods.map(m=>`${m.live?'✅':'⚠️'} ${escapeHtml(m.label)}`).join(' · ')}${c.checkoutMobileMoney?' <span class="sub">(checkout also offers local mobile money)</span>':''}</td></tr>`).join('')}</table><p class="sub">✅ live · ⚠️ test mode. Cash always works.</p>`;
+}
+async function loadDeletionRequests(){
+  const box = document.getElementById('delReqs');
+  const res = await fetch('/api/admin/deletion-requests', { headers: { Authorization: `Bearer ${adminToken}` } });
+  const d = await res.json().catch(()=>({ requests: [] }));
+  if (!d.requests || !d.requests.length){ box.innerHTML = '<p class="sub">No open requests.</p>'; return; }
+  box.innerHTML = `<table class="st"><tr><th>When</th><th>Phone</th><th>Type</th><th>Country</th><th>Note</th><th></th></tr>${d.requests.map(r=>`<tr><td>${new Date(r.createdAt).toLocaleDateString()}</td><td>${escapeHtml(r.phone)}</td><td>${escapeHtml(r.role)}</td><td>${escapeHtml(r.country||'')}</td><td>${escapeHtml(r.note||'')}</td><td><button class="btn" data-deldone="${r.id}" style="padding:4px 10px;">Mark done</button></td></tr>`).join('')}</table>`;
+  box.querySelectorAll('[data-deldone]').forEach(b=> b.onclick = async ()=>{
+    await fetch(`/api/admin/deletion-requests/${b.dataset.deldone}/done`, { method:'POST', headers:{ Authorization:`Bearer ${adminToken}` } });
+    loadDeletionRequests();
+  });
+}
+document.getElementById('tsSend').onclick = async ()=>{
+  const note = document.getElementById('tsNote');
+  note.textContent = 'Sending…';
+  const res = await fetch('/api/admin/setup/test-sms', { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`}, body: JSON.stringify({ phone: document.getElementById('tsPhone').value.trim(), country: document.getElementById('tsCountry').value }) });
+  const d = await res.json().catch(()=>({}));
+  note.textContent = d.error || d.note || 'Done.';
+};
+
 async function loadPriceCheck(){
   const box = document.getElementById('priceCheck');
   box.innerHTML = '<div class="meta">Checking…</div>';
