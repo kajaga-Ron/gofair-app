@@ -1232,3 +1232,27 @@ recommending another change.
   flagged "Fares too low" and recommended MWK 1,000 + 300/km. Pressing
   **Use this rate** saved it, after which the row read "In line".
 - Car trips within 3% of the rate: correctly left alone.
+
+## Fare review, all countries (Dec 2026)
+
+Every live country's rates were checked against 2026 market prices.
+Two were changed; the rest were left alone.
+
+| Country | 5 km by car, before → now | Why |
+|---|---|---|
+| Kenya | KES 275 → **425** | About 45% under Nairobi apps. 2026 Bolt is ~KES 100 + 50–65/km + per-minute; a real 4.7 km Bolt trip cost KES 490. |
+| Zambia | K67 → **K46** | About 60% above Yango Lusaka's published Economy tariff (~K42 for 5 km). Motorbike K28 → K17 for 3 km, since it cost more than a Yango car. |
+
+In line, unchanged: Uganda, Rwanda (close to RURA's moto meter tariff),
+Tanzania (inside LATRA's guide range), Nigeria (Ikeja → VI on Bolt is
+₦5,800–8,500, ours ₦6,500), Ghana, Botswana, Zimbabwe, Mozambique,
+Namibia, and Malawi (fixed earlier today).
+
+**South Sudan needs monthly attention.** Juba petrol went from SSP 12,000
+to 18,500 a litre between March and July 2026. Today's rates still cover
+fuel, but they'll fall behind fast. Consider switching it to USD like
+Zimbabwe.
+
+Every country now has a `ratesReviewed` date in `config.js`, so the
+Price check's "due for review" list starts empty and flags each one
+again after 90 days.

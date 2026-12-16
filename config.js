@@ -20,6 +20,7 @@ const COUNTRIES = {
     fareRoundingStep: 500,
     minWalletBalance: 5000,
     mapCenter: [0.3476, 32.5825], // Kampala
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     documentLabels: { national_id: 'National ID', driving_license: 'Driving Permit / Licence' },
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: ['momo', 'airtel'],
@@ -38,6 +39,12 @@ const COUNTRIES = {
     wasteRates: { collectionFee: 5000, recyclingPerKg: 200 }
   },
   ZM: {
+    // Lowered Dec 2026: the car rate below the old notes (22 + 9/km, K67
+    // for 5km) was ~60% above Yango Lusaka's published Economy tariff
+    // (K22 minimum incl. 1.8km, then at most K3.6/km + K0.9/min: about
+    // K42 for 5km, K70 for 10km). Now K46 for 5km and K76 for 10km, level
+    // with Yango, and well under a street taxi. Motorbike set below car
+    // (it was above Yango's car minimum). Older notes kept for history:
     // Calibrated against Yango's own published Lusaka pricing (~$2/km
     // for short trips, tapering for longer ones; typical short rides
     // $1.50-3 total) at roughly 25 ZMW/USD. GoFair's formula is linear
@@ -53,6 +60,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National Registration Card (NRC)', driving_license: 'Driving Licence' },
     minWalletBalance: 50,
     mapCenter: [-15.3875, 28.3228], // Lusaka
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     // Recalibrated after real testing feedback flagged fares as too high
     // across Uganda, Zambia, and Malawi. Car rate grounded in a specific
     // real data point: Lusaka taxi rides run roughly $2.70 (≈67 ZMW) for
@@ -61,11 +69,11 @@ const COUNTRIES = {
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: ['momo', 'airtel'],
     rates: {
-      motorcycle: { base: 13, perKm: 5 }, // motorcycle-taxi culture isn't well documented in Zambia the way it is in Uganda — confirm riders/drivers actually want this option before real launch
-      car: { base: 22, perKm: 9 },
-      pickup_truck: { base: 33, perKm: 14 }, // cargo rates — placeholder, scaled from the car rate, not independently researched
-      small_truck: { base: 55, perKm: 23 },
-      large_truck: { base: 88, perKm: 36 }
+      motorcycle: { base: 8, perKm: 3 }, // motorcycle-taxi culture isn't well documented in Zambia the way it is in Uganda — confirm riders/drivers actually want this option before real launch
+      car: { base: 16, perKm: 6 },
+      pickup_truck: { base: 24, perKm: 9 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x), not independently researched
+      small_truck: { base: 40, perKm: 15 },
+      large_truck: { base: 64, perKm: 24 }
     },
     wasteRates: { collectionFee: 40, recyclingPerKg: 2 } // placeholder — not researched against real Zambia waste-management pricing
   },
@@ -117,6 +125,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'Omang (National ID)', driving_license: 'Driving Licence' },
     minWalletBalance: 50,
     mapCenter: [-24.6282, 25.9231], // Gaborone
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: [], // Orange Money / MyZaka not integrated yet — card + manual top-up only
     rates: {
@@ -146,6 +155,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National Identity Card', driving_license: 'Driving Licence' },
     minWalletBalance: 2,
     mapCenter: [-17.8292, 31.0522], // Harare
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: [], // EcoCash not integrated yet — card + manual top-up only
     rates: {
@@ -171,6 +181,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence' },
     minWalletBalance: 2000,
     mapCenter: [-1.9441, 30.0619], // Kigali
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '112', // police / general emergency line
     mobileMoney: ['momo', 'airtel'],
     rates: {
@@ -183,9 +194,11 @@ const COUNTRIES = {
     wasteRates: { collectionFee: 3000, recyclingPerKg: 100 } // placeholder — not researched against real Rwanda waste-management pricing
   },
   KE: {
-    // Calibrated a little under Uber Nairobi (KES 100 base + KES 42/km,
-    // KES 300 minimum) and near UberBODA (KES 55 base + KES 14/km at
-    // launch, since raised). NOTE: Kenya runs on M-Pesa (Safaricom). The
+    // Raised Dec 2026: the old car rate (100 + 35/km, KES 275 for 5km) was
+    // about 45% under Nairobi apps. 2026 Bolt is ~KES 100 base + 50-65/km
+    // + ~5/min (one real 4.7km Bolt trip cost KES 490), Uber ~100 + 60-75/km
+    // with a KES 300 minimum. Now KES 425 for 5km, still a little under
+    // Bolt. Motorbike unchanged: near UberBODA, and boda hops of KES 100-200. NOTE: Kenya runs on M-Pesa (Safaricom). The
     // app's automatic top-up buttons are MTN MoMo + Airtel only, and MTN
     // does not operate in Kenya — add M-Pesa before real money moves.
     name: 'Kenya',
@@ -197,14 +210,15 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card', driving_license: 'Driving Licence (NTSA)' },
     minWalletBalance: 200,
     mapCenter: [-1.2921, 36.8219], // Nairobi
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: ['mpesa', 'airtel'], // MTN does not operate in Kenya
     rates: {
       motorcycle: { base: 50, perKm: 20 },
-      car: { base: 100, perKm: 35 },
-      pickup_truck: { base: 150, perKm: 53 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
-      small_truck: { base: 250, perKm: 88 },
-      large_truck: { base: 400, perKm: 140 }
+      car: { base: 150, perKm: 55 },
+      pickup_truck: { base: 230, perKm: 85 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x)
+      small_truck: { base: 380, perKm: 140 },
+      large_truck: { base: 600, perKm: 220 }
     },
     wasteRates: { collectionFee: 200, recyclingPerKg: 10 } // placeholder — not researched against real Kenya waste-management pricing
   },
@@ -226,6 +240,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National ID Card / Nationality Certificate', driving_license: 'Driving Licence' },
     minWalletBalance: 10000,
     mapCenter: [4.8594, 31.5713], // Juba
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '999', // police / general emergency line
     mobileMoney: ['momo'], // Airtel does not operate in South Sudan
     rates: {
@@ -248,6 +263,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'NIDA National ID', driving_license: 'Driving Licence' },
     minWalletBalance: 10000,
     mapCenter: [-6.7924, 39.2083], // Dar es Salaam
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '112', // police / ambulance / fire
     mobileMoney: ['airtel'], // Airtel Money via the Airtel Africa API. Vodacom M-Pesa Tanzania uses a different API from Kenya's M-Pesa — not integrated yet; Tigo Pesa/Mixx not integrated
     rates: {
@@ -270,6 +286,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'NIN slip / National ID', driving_license: "Driver's Licence" },
     minWalletBalance: 2000,
     mapCenter: [6.5244, 3.3792], // Lagos
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '112', // national emergency line
     mobileMoney: ['airtel'], // Airtel SmartCash via the Airtel Africa API; MTN MoMo PSB / OPay / PalmPay not integrated — card (Flutterwave) works
     rates: {
@@ -292,6 +309,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'Ghana Card', driving_license: "Driver's Licence" },
     minWalletBalance: 50,
     mapCenter: [5.6037, -0.1870], // Accra
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '112', // national emergency line
     mobileMoney: ['momo'], // MTN MoMo Ghana via the MoMo API; Telecel Cash / AT Money not integrated
     rates: {
@@ -314,6 +332,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'Bilhete de Identidade (BI)', driving_license: 'Carta de Condução' },
     minWalletBalance: 500,
     mapCenter: [-25.9692, 32.5732], // Maputo
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '119', // police (ambulance 117)
     mobileMoney: [], // Vodacom M-Pesa Mozambique and e-Mola not integrated yet — card + manual top-up only
     rates: {
@@ -336,6 +355,7 @@ const COUNTRIES = {
     documentLabels: { national_id: 'Namibian ID Card', driving_license: "Driver's Licence" },
     minWalletBalance: 50,
     mapCenter: [-22.5609, 17.0658], // Windhoek
+    ratesReviewed: '2026-12-16', // checked against 2026 market prices; see the notes above
     emergencyNumber: '10111', // police (112 from mobiles)
     mobileMoney: [], // MTC Maris / bank wallets not integrated yet — card + manual top-up only
     rates: {
