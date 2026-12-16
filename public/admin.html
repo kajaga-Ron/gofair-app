@@ -273,6 +273,11 @@
             <h2 style="margin-top:22px;font-size:16px;">Fare rates (base + per-km) by country and vehicle</h2>
       <div id="ratesTable"></div>
 
+      <h2 style="margin-top:26px;font-size:16px;">How far away drivers see a request</h2>
+      <p class="sub" style="margin-bottom:10px;">A request goes first to providers in the smallest circle around the pickup, then widens every <span id="radStepSecs">35</span> seconds until someone responds. Nothing beyond the last distance is ever shown. Distances are in km, smallest first. The defaults suit every country: busy cities get matched in the first circle, quiet ones just widen.</p>
+      <select id="radCountry" style="padding:8px 10px;border-radius:8px;border:1px solid var(--line);margin-bottom:8px;"></select>
+      <div id="radiusTable"></div>
+
       <h2 style="margin-top:26px;font-size:16px;">Waste collection &amp; recycling rates by country</h2>
       <div id="wasteRatesTable"></div>
 
@@ -475,8 +480,57 @@ async function loadPriceCheck(){
 }
 document.getElementById('pcAll').onchange = loadPriceCheck;
 
+let radiusData = null;
+async function loadRadii(){
+  const res = await fetch('/api/admin/settings/radii', { headers: { Authorization: `Bearer ${adminToken}` } });
+  radiusData = await res.json().catch(()=>null);
+  if (!radiusData || !radiusData.rows) return;
+  document.getElementById('radStepSecs').textContent = radiusData.stepSeconds;
+  const sel = document.getElementById('radCountry');
+  const keep = sel.value;
+  const countries = [...new Map(radiusData.rows.map(r=>[r.country, r.countryName])).entries()];
+  sel.innerHTML = countries.map(([c,n])=>{
+    const changed = radiusData.rows.some(r=>r.country===c && r.isOverridden);
+    return `<option value="${c}">${n}${changed ? ' (customised)' : ''}</option>`;
+  }).join('');
+  if (keep) sel.value = keep;
+  renderRadii();
+}
+function renderRadii(){
+  const c = document.getElementById('radCountry').value;
+  const box = document.getElementById('radiusTable');
+  box.innerHTML = radiusData.rows.filter(r=>r.country===c).map(r=>`
+    <div class="rate-row">
+      <div class="rate-label">${r.label}${r.isOverridden ? '<span class="override-dot"></span>' : ''}</div>
+      km <input type="text" value="${r.steps.join(', ')}" data-steps style="width:120px;">
+      <button data-save-radius="${r.country}|${r.group}">Save</button>
+      ${r.isOverridden ? `<button class="reset" data-reset-radius="${r.country}|${r.group}">Reset to default</button>` : ''}
+      <span class="meta" data-radius-err style="color:var(--rust)"></span>
+    </div>`).join('');
+  box.querySelectorAll('[data-save-radius]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const [country, group] = btn.dataset.saveRadius.split('|');
+      const row = btn.closest('.rate-row');
+      const steps = row.querySelector('[data-steps]').value.split(/[,\s]+/).filter(Boolean).map(Number);
+      const res = await fetch('/api/admin/settings/radius', { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`}, body: JSON.stringify({ country, group, steps }) });
+      const d = await res.json().catch(()=>({}));
+      if (!res.ok){ row.querySelector('[data-radius-err]').textContent = d.error || 'Could not save.'; return; }
+      loadRadii();
+    };
+  });
+  box.querySelectorAll('[data-reset-radius]').forEach(btn=>{
+    btn.onclick = async ()=>{
+      const [country, group] = btn.dataset.resetRadius.split('|');
+      await fetch(`/api/admin/settings/radius/${country}/${group}`, { method:'DELETE', headers:{ Authorization:`Bearer ${adminToken}` } });
+      loadRadii();
+    };
+  });
+}
+document.getElementById('radCountry').onchange = renderRadii;
+
 async function loadRates(){
   const res = await fetch('/api/admin/settings/rates', { headers: { Authorization: `Bearer ${adminToken}` } });
+  loadRadii();
   loadPriceCheck();
   const data = await res.json();
 

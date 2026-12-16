@@ -3103,7 +3103,6 @@ function wireHistory(container, trips, viewer){
 // provider looks at it, it's taken, or 30 seconds pass.
 const RING = { on: true, timer:null, stopAt:0, current:null, audioCtx:null, pos:null, watchId:null };
 try{ RING.on = localStorage.getItem('gofair_ring') !== '0'; }catch(e){}
-const RING_RADIUS_KM = { ride: 8, delivery: 10, household: 15, gig: 15, waste: 15, cargo: 40, market: 50 };
 
 function ensureAudio(){
   try{
@@ -3155,7 +3154,7 @@ function startRequestRing(r){
 function driverPosition(){ return (typeof RG !== 'undefined' && RG.last) ? RG.last : RING.pos; }
 function trackDriverPosition(){
   if (RING.watchId !== null || !navigator.geolocation) return;
-  RING.watchId = navigator.geolocation.watchPosition(p=>{ RING.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; },
+  RING.watchId = navigator.geolocation.watchPosition(p=>{ const first = !RING.pos; RING.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; if (first && typeof reportLivePosition === 'function') reportLivePosition(true); },
     ()=>{}, { enableHighAccuracy:false, maximumAge: 60000, timeout: 30000 });
 }
 function distanceToPickupKm(r){
@@ -3166,8 +3165,9 @@ function distanceToPickupKm(r){
 function onNewRequestForDriver(r){
   if (typeof driverOnline !== 'undefined' && !driverOnline) return;
   r._distKm = distanceToPickupKm(r);
-  const radius = RING_RADIUS_KM[r.serviceCategory || 'ride'] || 10;
-  if (r._distKm == null || r._distKm <= radius) startRequestRing(r);
+  // The server only sends requests whose search circle already includes
+  // this provider, so every one that arrives is close enough to ring.
+  startRequestRing(r);
 }
 document.getElementById('ringToggle').checked = RING.on;
 document.getElementById('ringToggle').addEventListener('change', (e)=>{
@@ -3290,6 +3290,18 @@ document.querySelectorAll('[data-enablepush]').forEach(b=> b.onclick = async ()=
 });
 function pushAlreadyOn(){ return 'Notification' in window && Notification.permission === 'granted'; }
 setTimeout(()=>{ if (pushAlreadyOn()) document.querySelectorAll('[data-enablepush]').forEach(b=>b.classList.add('hidden')); }, 800);
+// Live position for the widening search: which requests this provider is
+// close enough to be offered. Sent over the open connection every 30s.
+let lastLivePos = null;
+function reportLivePosition(force){
+  if (role !== 'driver' || !driverToken || !driverOnline || !socket.connected) return;
+  const me = driverPosition(); if (!me) return;
+  if (!force && lastLivePos && Date.now() - lastLivePos.at < 25000) return;
+  lastLivePos = { at: Date.now() };
+  socket.emit('driver:position', { lat: me.lat, lng: me.lng });
+}
+setInterval(()=> reportLivePosition(false), 30000);
+socket.on('connect', ()=> setTimeout(()=> reportLivePosition(true), 1500));
 // Keep the server's idea of where an online provider is (so pushes go to nearby providers only).
 let lastPosReport = 0;
 setInterval(()=>{
@@ -4901,13 +4913,14 @@ function renderDriverRequests(){
   const list = document.getElementById('driverReqList');
   const empty = document.getElementById('driverEmpty');
   list.innerHTML = '';
-  const open = Object.values(driverRequests);
+  // Nearest pickup first; requests with no known distance go last.
+  Object.values(driverRequests).forEach(r=>{ r._distKm = distanceToPickupKm(r); });
+  const open = Object.values(driverRequests).sort((a,b)=> (a._distKm ?? 1e9) - (b._distKm ?? 1e9));
   empty.classList.toggle('hidden', open.length>0);
   open.forEach(r=>{
     const card = document.createElement('div');
     card.className = 'req-card' + (RING.current === r.id ? ' ringing' : '');
     card.dataset.req = r.id;
-    if (r._distKm == null) r._distKm = distanceToPickupKm(r);
     const activeThreadId = driverThreadByRequest[r.id];
     card.innerHTML = `
       <div class="req-top">

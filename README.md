@@ -1256,3 +1256,46 @@ Zimbabwe.
 Every country now has a `ratesReviewed` date in `config.js`, so the
 Price check's "due for review" list starts empty and flags each one
 again after 90 days.
+
+## Drivers now only see requests near them: a widening search
+
+**Before:** every online driver saw every request of their type in the
+whole country. A Lilongwe driver saw Blantyre requests and could bid
+on them. Only the ringing (8 km), phone notifications (8 km) and SMS
+(6 km) had limits, and they didn't match each other.
+
+**Now:** a request goes first to providers in a small circle around the
+pickup. If nobody responds, the circle widens every 35 seconds:
+
+| | Step 1 | Step 2 | Step 3 (furthest) |
+|---|---|---|---|
+| Motorbike & bicycle | 3 km | 6 km | 10 km |
+| On foot | 1 km | 2 km | 4 km |
+| Car | 5 km | 10 km | 15 km |
+| Household, gig & waste | 5 km | 10 km | 20 km |
+| Cargo trucks | 15 km | 30 km | 50 km |
+
+- **One rule for everything.** The same circles drive the request list,
+  the ringing, phone notifications and SMS. Nothing beyond the last
+  step is ever offered. Remote "digital" gigs still go countrywide.
+- **The same defaults work in every country.** Busy cities get matched
+  in the first circle; quiet ones simply widen. Any country can have its
+  own distances in Admin → Rates & commission → "How far away drivers
+  see a request".
+- **Live locations.** Online drivers report their position every 30
+  seconds. A driver whose location is unknown sees a request only at
+  the last step. A driver who moves into range, or comes online, gets
+  open requests that now include them.
+- The request list is sorted nearest first.
+- Phone (USSD/SMS) bookings whose place wasn't found on the map go
+  straight to the widest circle.
+- `matching.js` holds the defaults. `MATCH_STEP_MS` changes the 35
+  seconds if needed.
+
+### Tested directly
+Five Malawi car drivers around a Lilongwe pickup: the one 2 km away got
+the request at once, a driver who reported a position 1 km away got it
+the moment they did, the one 8 km away got it when the circle widened to
+10 km, the one with no location got it at the last step, and the one in
+Blantyre never did. A per-country override (1, 2, 3 km) in the admin
+panel took effect, and a full ride still completed and saved its prices.

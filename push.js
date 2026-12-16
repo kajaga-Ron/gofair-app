@@ -84,7 +84,10 @@ function kmBetween(a, b) {
 
 // Online providers who offer this service in this country and are near the pickup
 // (or whose position we don't know recently — better to ring than to miss them).
-async function notifyProvidersOfRequest({ country, category, subType, pickup, radiusKm, payload, excludeDriverIds = [], womenOnly = false }) {
+// minRadiusKm / includeUnlocated let the widening search notify one ring
+// at a time: only providers newly inside the circle, and providers with
+// no known location only at the last step.
+async function notifyProvidersOfRequest({ country, category, subType, pickup, radiusKm, minRadiusKm = 0, includeUnlocated = true, payload, excludeDriverIds = [], womenOnly = false }) {
   if (!ready) return 0;
   const { rows } = await pool.query(
     `SELECT p.* FROM push_subscriptions p JOIN drivers d ON d.id = p.driver_id
@@ -93,8 +96,13 @@ async function notifyProvidersOfRequest({ country, category, subType, pickup, ra
          SELECT 1 FROM driver_offerings o WHERE o.driver_id = d.id AND o.category = $2 AND o.sub_type = $3))`,
     [country, category, subType]);
   const fresh = Date.now() - 6 * 3600 * 1000;
-  const targets = rows.filter(r => !excludeDriverIds.includes(r.driver_id) && (
-    !Array.isArray(pickup) || !r.last_pos_at || Number(r.last_pos_at) < fresh || kmBetween([r.last_lat, r.last_lng], pickup) <= radiusKm));
+  const targets = rows.filter(r => {
+    if (excludeDriverIds.includes(r.driver_id)) return false;
+    const unlocated = !Array.isArray(pickup) || !r.last_pos_at || Number(r.last_pos_at) < fresh;
+    if (unlocated) return includeUnlocated;
+    const km = kmBetween([r.last_lat, r.last_lng], pickup);
+    return km <= radiusKm && (minRadiusKm <= 0 || km > minRadiusKm);
+  });
   return sendTo(targets, payload);
 }
 

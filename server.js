@@ -30,6 +30,7 @@ const trips = require('./trips');
 const shops = require('./shops');
 const settings = require('./settings');
 const pricecheck = require('./pricecheck');
+const matching = require('./matching');
 const roadguide = require('./roadguide');
 const extras = require('./extras');
 const bookings = require('./bookings');
@@ -243,6 +244,8 @@ app.post('/api/push/driver-state', requireDriver, async (req, res) => {
   await push.setDriverState(req.driver.id, { online, lat: Number(lat), lng: Number(lng) }).catch(() => {});
   if (Number.isFinite(Number(lat)) && Number.isFinite(Number(lng))) {
     driverLivePos.set(req.driver.id, { lat: Number(lat), lng: Number(lng), at: Date.now() });
+    const sid = driverSocketsByDriverId.get(req.driver.id);
+    if (sid) offerCatchUp(sid).catch(() => {});
     pool.query('UPDATE driver_sms_alerts SET lat = $2, lng = $3, updated_at = $4 WHERE driver_id = $1', [req.driver.id, Number(lat), Number(lng), Date.now()]).catch(() => {});
   }
   if (online === false) pool.query('UPDATE driver_sms_alerts SET enabled = FALSE WHERE driver_id = $1', [req.driver.id]).catch(() => {});
@@ -333,12 +336,13 @@ app.get('/api/rider/wait-info', async (req, res) => {
   const room = io.sockets.adapter.rooms.get(driverRoom(country, category, vehicleType || 'motorcycle'));
   const sids = room ? [...room] : [];
   let near = 0, located = 0;
+  const nearKm = ((await matching.stepsFor(country, category, vehicleType || 'motorcycle')) || [5])[0];
   for (const sid of sids) {
     const did = io.sockets.sockets.get(sid)?.data?.driverId;
     const pos = did && driverLivePos.get(did);
     if (!pos || Date.now() - pos.at > 15 * 60000) continue;
     located++;
-    if (Number.isFinite(point.lat) && growth.meters(pos, point) <= 5000) near++;
+    if (Number.isFinite(point.lat) && growth.meters(pos, point) <= nearKm * 1000) near++;
   }
   const recent = matchTimes.filter(m => m.country === country && m.category === category && Date.now() - m.at < 7 * 86400000).map(m => m.minutes).sort((a, b) => a - b);
   const median = recent.length >= 3 ? recent[Math.floor(recent.length / 2)] : null;
@@ -478,15 +482,19 @@ app.post('/api/intercity/trips/:id/:action', requireDriver, async (req, res) => 
 // Opt-in. Only providers who are not connected right now, offer this
 // service, were near the pickup recently, and weren't texted in the last
 // 5 minutes. At most 15 texts per request.
-async function smsAlertProviders({ country, category, subType, pickup, womenOnly, text }) {
+async function smsAlertProviders({ country, category, subType, pickup, womenOnly, text, radiusKm, minRadiusKm = 0 }) {
   const p = latLngOf(pickup); if (!p) return;
   const { rows } = await pool.query(`SELECT a.driver_id, a.lat, a.lng, d.phone FROM driver_sms_alerts a JOIN drivers d ON d.id = a.driver_id
     WHERE ((d.service_category = $2 AND d.vehicle_type = $3) OR EXISTS (SELECT 1 FROM driver_offerings o WHERE o.driver_id = d.id AND o.category = $2 AND o.sub_type = $3))
       AND a.enabled = TRUE AND d.status = 'approved' AND d.country = $1 AND a.lat IS NOT NULL AND a.updated_at > $4 AND (a.last_sent IS NULL OR a.last_sent < $5)
       ${womenOnly ? 'AND d.women_only_verified = TRUE' : ''}`,
     [country, category, subType, Date.now() - 6 * 3600000, Date.now() - 300000]).catch(() => ({ rows: [] }));
-  const radius = { ride: 6000, delivery: 8000, cargo: 30000 }[category] || 10000;
-  const pick = rows.filter(r => !driverSocketsByDriverId.get(r.driver_id) && growth.meters({ lat: r.lat, lng: r.lng }, p) <= radius).slice(0, 15);
+  const radius = (radiusKm || 10) * 1000, inner = minRadiusKm * 1000;
+  const pick = rows.filter(r => {
+    if (driverSocketsByDriverId.get(r.driver_id)) return false;
+    const m = growth.meters({ lat: r.lat, lng: r.lng }, p);
+    return m <= radius && (inner <= 0 || m > inner);
+  }).slice(0, 15);
   if (!pick.length) return;
   await sms.sendSms(pick.map(r => r.phone), text, country);
   await pool.query('UPDATE driver_sms_alerts SET last_sent = $2 WHERE driver_id = ANY($1)', [pick.map(r => r.driver_id), Date.now()]);
@@ -708,10 +716,9 @@ async function dispatchFoodDelivery(orderId) {
   try { r.riderStats = await extras.riderStats(r.riderPhone); } catch (e) { r.riderStats = null; }
   requests.set(id, r);
   await food.update(o.id, { request_id: id });
-  await broadcastRideToRoomTiered(o.country, 'delivery', 'motorcycle', requestPublicView(r));
   const cur = config.getCountry(o.country).currency;
-  push.notifyProvidersOfRequest({ country: o.country, category: 'delivery', subType: 'motorcycle', pickup: r.pickup, radiusKm: 6,
-    payload: { kind: 'request', title: '🍲 New food delivery', body: `${place.displayName} → ${r.dropName} · ${cur} ${Number(o.deliveryFee).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 300 } }).catch(() => {});
+  await broadcastRideToRoomTiered(o.country, 'delivery', 'motorcycle', requestPublicView(r), {
+    push: { kind: 'request', title: '🍲 New food delivery', body: `${place.displayName} → ${r.dropName} · ${cur} ${Number(o.deliveryFee).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 300 } });
 }
 async function foodDelivered(t) {
   const o = await food.getOrder(t.foodOrderId);
@@ -847,11 +854,12 @@ async function createPhoneRequest({ phone, country, vehicleType, pickupName, dro
   };
   try { r.riderStats = await extras.riderStats(phone); } catch (e) { r.riderStats = null; }
   requests.set(id, r);
-  await broadcastRideToRoomTiered(country, 'ride', vehicleType, requestPublicView(r));
   const cur = config.getCountry(country).currency;
-  push.notifyProvidersOfRequest({ country, category: 'ride', subType: vehicleType, pickup: r.pickup, radiusKm: pickup.approx ? 30 : 8,
-    payload: { kind: 'request', title: '📞 New phone booking', body: `${r.pickupName} → ${r.dropName} · ${cur} ${Number(fare).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 300 } }).catch(() => {});
-  smsAlertProviders({ country, category: 'ride', subType: vehicleType, pickup: r.pickup, text: `GoFair: phone booking ${r.pickupName} -> ${r.dropName}, ${cur} ${Number(fare).toLocaleString()}. Open GoFair to accept.` }).catch(() => {});
+  // An approximate pickup (place not found on the map) goes straight to the widest circle.
+  await broadcastRideToRoomTiered(country, 'ride', vehicleType, requestPublicView(r), {
+    startWide: !!pickup.approx,
+    push: { kind: 'request', title: '📞 New phone booking', body: `${r.pickupName} → ${r.dropName} · ${cur} ${Number(fare).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 300 },
+    sms: `GoFair: phone booking ${r.pickupName} -> ${r.dropName}, ${cur} ${Number(fare).toLocaleString()}. Open GoFair to accept.` });
   // No driver after 15 minutes → tell the customer.
   setTimeout(() => {
     const still = requests.get(id);
@@ -1475,6 +1483,31 @@ app.get('/api/admin/settings/rates', requireAdmin, async (req, res) => {
   res.json({ rates: rateRows, wasteRates: wasteRows, commissions: commissionRows });
 });
 
+// How far the widening search reaches, per country and provider group.
+app.get('/api/admin/settings/radii', requireAdmin, async (req, res) => {
+  const rows = [];
+  for (const code of config.ACTIVE_COUNTRIES) {
+    for (const group of Object.keys(matching.DEFAULT_STEPS)) {
+      const override = matching.cleanSteps(await settings.getSetting(`radius:${code}:${group}`));
+      rows.push({ country: code, countryName: config.getCountry(code).name, group, label: matching.GROUP_LABELS[group],
+        steps: override || matching.DEFAULT_STEPS[group], isOverridden: !!override });
+    }
+  }
+  res.json({ rows, stepSeconds: Math.round(matching.STEP_MS / 1000) });
+});
+app.post('/api/admin/settings/radius', requireAdmin, async (req, res) => {
+  const { country, group, steps } = req.body || {};
+  const clean = matching.cleanSteps(steps);
+  if (!config.isValidCountry(country) || !matching.DEFAULT_STEPS[group]) return res.status(400).json({ error: 'Unknown country or group.' });
+  if (!clean) return res.status(400).json({ error: 'Give 1 to 5 distances in km, each bigger than the one before (for example 3, 6, 10).' });
+  await settings.setSetting(`radius:${country}:${group}`, clean);
+  res.json({ ok: true, steps: clean });
+});
+app.delete('/api/admin/settings/radius/:country/:group', requireAdmin, async (req, res) => {
+  await settings.deleteSetting(`radius:${req.params.country}:${req.params.group}`);
+  res.json({ ok: true });
+});
+
 // Price check: agreed prices vs the rate card, per country and vehicle,
 // with a recommended new rate where they have drifted apart.
 app.get('/api/admin/price-check', requireAdmin, async (req, res) => {
@@ -1943,38 +1976,111 @@ function roundToNearest(n, step) {
   return Math.round(n / step) * step;
 }
 
-async function broadcastRideToRoomTiered(country, category, vehicleType, requestView) {
-  const room = io.sockets.adapter.rooms.get(driverRoom(country, category, vehicleType));
-  if (!room || !room.size) return;
+// ---------------- Widening search: who gets offered a request ----------------
+// A request goes first to providers in the smallest circle around the
+// pickup, then the circle widens every matching.STEP_MS until someone
+// responds or the last step is reached (see matching.js). Providers with
+// no known location only see it at the last step. Within each step,
+// well-rated providers still get a head start (ratings.PRIORITY_DELAY_MS).
+const reachState = new Map(); // requestId -> { steps, p, stage, sent:Set<socketId>, country, category, vehicleType, alerts, timer }
 
-  const socketIds = Array.from(room).filter(sid => !requestView.womenOnly || io.sockets.sockets.get(sid)?.data?.womenOnly);
-  if (!socketIds.length) return;
+function freshDriverPos(driverId) {
+  const pos = driverId && driverLivePos.get(driverId);
+  return pos && Date.now() - pos.at <= matching.POSITION_FRESH_MS ? pos : null;
+}
+
+// Is this provider's connection inside the request's current circle?
+function withinReach(sid, requestId) {
+  const st = reachState.get(requestId);
+  if (!st || !st.steps) return true; // location doesn't matter (remote gig) or the pickup has no coordinates
+  const pos = freshDriverPos(io.sockets.sockets.get(sid)?.data?.driverId);
+  if (!pos) return st.stage >= st.steps.length - 1;
+  return growth.meters(pos, st.p) <= st.steps[st.stage] * 1000;
+}
+
+function sendTiered(socketIds, requestView) {
   const driverIdBySocket = {};
-  socketIds.forEach(sid => {
-    const s = io.sockets.sockets.get(sid);
-    if (s?.data?.driverId) driverIdBySocket[sid] = s.data.driverId;
+  socketIds.forEach(sid => { const s = io.sockets.sockets.get(sid); if (s?.data?.driverId) driverIdBySocket[sid] = s.data.driverId; });
+  return ratings.getRatingSummaries(Object.values(driverIdBySocket)).then(summaries => {
+    const highTier = [], lowTier = [];
+    socketIds.forEach(sid => {
+      const driverId = driverIdBySocket[sid];
+      (ratings.isHighTier(driverId ? summaries[driverId] : null) ? highTier : lowTier).push(sid);
+    });
+    highTier.forEach(sid => io.to(sid).emit('ride:available', requestView));
+    if (lowTier.length) {
+      setTimeout(() => {
+        const current = requests.get(requestView.id);
+        if (current && current.status === 'open') lowTier.forEach(sid => io.to(sid).emit('ride:available', requestView));
+      }, ratings.PRIORITY_DELAY_MS);
+    }
   });
-  const summaries = await ratings.getRatingSummaries(Object.values(driverIdBySocket));
+}
 
-  const highTier = [];
-  const lowTier = [];
-  socketIds.forEach(sid => {
-    const driverId = driverIdBySocket[sid];
-    const summary = driverId ? summaries[driverId] : null;
-    (ratings.isHighTier(summary) ? highTier : lowTier).push(sid);
-  });
+// alerts: { push: payload, sms: text, startWide: bool } for providers whose app is closed.
+async function broadcastRideToRoomTiered(country, category, vehicleType, requestView, alerts = {}) {
+  const steps = await matching.stepsFor(country, category, vehicleType);
+  const p = latLngOf(requestView.pickup);
+  const located = p && Number.isFinite(p.lat) && Number.isFinite(p.lng);
+  const st = { steps: located ? steps : null, p, stage: 0, sent: new Set(), country, category, vehicleType, alerts };
+  if (st.steps && alerts.startWide) st.stage = st.steps.length - 1;
+  reachState.set(requestView.id, st);
+  await offerAtCurrentStep(requestView.id);
+}
 
-  highTier.forEach(sid => io.to(sid).emit('ride:available', requestView));
+async function offerAtCurrentStep(requestId) {
+  const st = reachState.get(requestId);
+  const r = requests.get(requestId);
+  if (!st || !r || r.status !== 'open') { if (st) clearTimeout(st.timer); reachState.delete(requestId); return; }
+  const view = requestPublicView(r);
+  const room = io.sockets.adapter.rooms.get(driverRoom(st.country, st.category, st.vehicleType));
+  const fresh = (room ? [...room] : []).filter(sid => !st.sent.has(sid)
+    && (!r.womenOnly || io.sockets.sockets.get(sid)?.data?.womenOnly) && withinReach(sid, requestId));
+  fresh.forEach(sid => st.sent.add(sid));
+  if (fresh.length) await sendTiered(fresh, view).catch(e => console.warn('offer', e.message));
 
-  if (lowTier.length) {
-    setTimeout(() => {
-      const current = requests.get(requestView.id);
-      if (current && current.status === 'open') {
-        lowTier.forEach(sid => io.to(sid).emit('ride:available', requestView));
-      }
-    }, ratings.PRIORITY_DELAY_MS);
+  // Providers with the app closed: only the ring newly inside this circle.
+  const last = !st.steps || st.stage >= st.steps.length - 1;
+  const radiusKm = st.steps ? st.steps[st.stage] : 100000;
+  const minRadiusKm = st.steps && st.stage > 0 && !st.alerts.startWide ? st.steps[st.stage - 1] : 0;
+  const pickupArr = st.p ? [st.p.lat, st.p.lng] : null;
+  if (st.alerts.push) {
+    push.notifyProvidersOfRequest({ country: st.country, category: st.category, subType: st.vehicleType, pickup: pickupArr, womenOnly: r.womenOnly,
+      radiusKm, minRadiusKm, includeUnlocated: last, payload: st.alerts.push }).catch(() => {});
+  }
+  if (st.alerts.sms && pickupArr) {
+    smsAlertProviders({ country: st.country, category: st.category, subType: st.vehicleType, pickup: pickupArr, womenOnly: r.womenOnly,
+      radiusKm, minRadiusKm, text: st.alerts.sms }).catch(() => {});
+  }
+
+  if (!last) {
+    st.timer = setTimeout(() => { st.stage++; offerAtCurrentStep(requestId).catch(e => console.warn('widen', e.message)); }, matching.STEP_MS);
   }
 }
+
+// A provider's location just arrived or changed: offer any open request
+// whose current circle now includes them.
+async function offerCatchUp(sid) {
+  const s = io.sockets.sockets.get(sid);
+  if (!s || !s.data.approved || s.data.offline) return;
+  for (const [id, st] of reachState) {
+    const r = requests.get(id);
+    if (!r || r.status !== 'open') continue;
+    if (st.sent.has(sid) || !s.rooms.has(driverRoom(st.country, st.category, st.vehicleType))) continue;
+    if (r.womenOnly && !s.data.womenOnly) continue;
+    if (!withinReach(sid, id)) continue;
+    st.sent.add(sid);
+    io.to(sid).emit('ride:available', requestPublicView(r));
+  }
+}
+
+// Forget finished requests.
+setInterval(() => {
+  for (const [id, st] of reachState) {
+    const r = requests.get(id);
+    if (!r || r.status !== 'open') { clearTimeout(st.timer); reachState.delete(id); }
+  }
+}, 5 * 60000).unref();
 
 async function broadcastWalletUpdate(driverId, driver) {
   const targetSocketId = driverSocketsByDriverId.get(driverId);
@@ -2030,7 +2136,8 @@ async function admitDriverIfEligible(socketId, driver) {
     socket.join(driverRoom(driver.country, o.category, o.subType));
     Array.from(requests.values())
       .filter((r) => r.status === 'open' && r.vehicleType === o.subType && r.country === driver.country && (r.serviceCategory || 'ride') === o.category && (!r.womenOnly || socket.data.womenOnly))
-      .forEach(r => open.push(requestPublicView(r)));
+      .filter((r) => withinReach(socketId, r.id))
+      .forEach(r => { reachState.get(r.id)?.sent.add(socketId); open.push(requestPublicView(r)); });
   }
   socket.emit('ride:list', open);
 }
@@ -2326,7 +2433,11 @@ io.on('connection', (socket) => {
     }
 
     requests.set(id, r);
-    await broadcastRideToRoomTiered(country, category, data.vehicleType, requestPublicView(r));
+    const cur = config.getCountry(country).currency;
+    await broadcastRideToRoomTiered(country, category, data.vehicleType, requestPublicView(r), {
+      push: { kind: 'request', title: `New ${categories.getCategory(category).label.toLowerCase()} request`, body: `${r.pickupName || 'Nearby'}${r.dropName && r.dropName !== r.pickupName ? ' → ' + r.dropName : ''} · ${cur} ${Number(r.proposedFare || 0).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 120 },
+      sms: `GoFair: new ${categories.getCategory(category).label.toLowerCase()} request near ${r.pickupName || 'you'} - ${cur} ${Number(r.proposedFare || 0).toLocaleString()}. Open GoFair to accept: ${process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com'}/?provider=1`
+    });
     let note = null;
     if (r.womenOnly) {
       const room = io.sockets.adapter.rooms.get(driverRoom(country, category, data.vehicleType));
@@ -2334,14 +2445,6 @@ io.on('connection', (socket) => {
       if (!women) note = 'No verified women drivers are online near you right now. We\'ve alerted the ones who have the app installed — or turn off "women drivers only" to reach everyone.';
     }
     ack && ack({ requestId: id, note });
-    const cur = config.getCountry(country).currency;
-    smsAlertProviders({ country, category, subType: data.vehicleType, pickup: r.pickup, womenOnly: r.womenOnly,
-      text: `GoFair: new ${categories.getCategory(category).label.toLowerCase()} request near ${r.pickupName || 'you'} - ${cur} ${Number(r.proposedFare || 0).toLocaleString()}. Open GoFair to accept: ${process.env.PUBLIC_BASE_URL || 'https://gofair-app.onrender.com'}/?provider=1` }).catch(() => {});
-    push.notifyProvidersOfRequest({
-      country, category, subType: data.vehicleType, pickup: r.pickup, womenOnly: r.womenOnly,
-      radiusKm: { ride: 8, delivery: 10, household: 15, gig: 15, waste: 15, cargo: 40 }[category] || 10,
-      payload: { kind: 'request', title: `New ${categories.getCategory(category).label.toLowerCase()} request`, body: `${r.pickupName || 'Nearby'}${r.dropName && r.dropName !== r.pickupName ? ' → ' + r.dropName : ''} · ${cur} ${Number(r.proposedFare || 0).toLocaleString()}`, tag: id, url: '/?provider=1', ttl: 120 }
-    }).catch(() => {});
   });
 
   socket.on('ride:cancel', ({ requestId }) => {
@@ -2610,6 +2713,15 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
   // the OTHER party in that specific thread. This replaces what used to
   // be a simulated, fake-animated driver marker with each side's real
   // device location.
+  // Online providers report where they are about every 30 seconds, so the
+  // widening search knows who is inside each circle.
+  socket.on('driver:position', ({ lat, lng } = {}) => {
+    if (socket.data.role !== 'driver' || !socket.data.driverId) return;
+    if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+    driverLivePos.set(socket.data.driverId, { lat, lng, at: Date.now() });
+    offerCatchUp(socket.id).catch(() => {});
+  });
+
   socket.on('location:update', ({ threadId, lat, lng }) => {
     const t = threads.get(threadId);
     if (!t || t.status !== 'accepted' || typeof lat !== 'number' || typeof lng !== 'number') return;
