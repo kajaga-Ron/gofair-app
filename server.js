@@ -31,6 +31,12 @@ const shops = require('./shops');
 const settings = require('./settings');
 const pricecheck = require('./pricecheck');
 const matching = require('./matching');
+
+// Safety net: a failed database call inside a socket handler must not take
+// the whole server (every rider and driver) down. Log it and carry on.
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled promise rejection (server kept running):', err && err.stack || err);
+});
 const roadguide = require('./roadguide');
 const extras = require('./extras');
 const bookings = require('./bookings');
@@ -1689,6 +1695,7 @@ async function bookingViewForDrivers(b) {
     id: b.id, riderName: b.riderName, pickup: b.pickup, drop: b.drop, stops: b.stops, pickupName: b.pickupName, dropName: b.dropName,
     km: b.km, proposedFare: b.proposedFare, vehicleType: b.vehicleType, serviceCategory: b.serviceCategory, carTypeNote: b.carTypeNote,
     scheduledAt: b.scheduledAt, status: b.status, driverId: b.driverId, finalPrice: b.finalPrice, riderStats,
+    passengerName: b.passenger ? b.passenger.name : null, recipientName: b.recipient ? b.recipient.name : null,
     currency: config.getCountry(b.country).currency
   };
 }
@@ -1728,13 +1735,37 @@ async function afterBookingConfirmed(b, riderLine) {
     `GoFair: your ride on ${when} is confirmed with ${b.driverName} for ${cur} ${Number(b.finalPrice).toLocaleString()}.`, b.country);
   await notifyDriver(b.driverId, 'booking:update', { booking: await bookingViewForDrivers(b), message: `Booking confirmed: ${when}, ${cur} ${Number(b.finalPrice).toLocaleString()}. Pickup: ${b.pickupName || 'see map'}.` },
     `GoFair: booking confirmed for ${when}, ${cur} ${Number(b.finalPrice).toLocaleString()}. Pickup: ${b.pickupName || 'see app'}.`);
+  if (b.passenger) sms.sendSms([b.passenger.phone], `${b.riderName || 'Someone'} booked a GoFair ride for you on ${when} from ${b.pickupName || 'the pickup'}. Driver: ${b.driverName}. We'll text your trip code about 15 minutes before.`, b.country);
+  if (b.recipient) sms.sendSms([b.recipient.phone], `${b.riderName || 'Someone'} booked a GoFair delivery to you for ${when}. Courier: ${b.driverName}. We'll text again when it's on the way.`, b.country);
+}
+
+// A person the customer named: the passenger of a ride booked for someone
+// else, or who receives a delivery. Phone is required, name optional.
+function cleanContact(c, fallbackName) {
+  if (!c || !c.phone) return null;
+  const phone = String(c.phone).replace(/[^\d+ ]/g, '').trim().slice(0, 20);
+  if (phone.replace(/\D/g, '').length < 9) return null;
+  return { name: String(c.name || fallbackName).replace(/\s+/g, ' ').trim().slice(0, 60) || fallbackName, phone };
+}
+// Texts the people a booking names once they have a driver: the passenger
+// gets the trip code, the delivery recipient gets the courier's details.
+function smsNamedPeople(t, bookerName, country) {
+  const car = [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ');
+  if (t.passenger) {
+    sms.sendSms([t.passenger.phone], `${bookerName || 'Someone'} booked a GoFair ride for you. Driver: ${t.driverName}${car ? ', ' + car : ''}, ${t.driverPhone || ''}. Give the driver this trip code when you get in: ${t.startCode || '-'}. Follow: ${trackLink(t)}`, country);
+  }
+  if (t.recipient) {
+    sms.sendSms([t.recipient.phone], `${bookerName || 'Someone'} is sending you a delivery with GoFair${t.dropName ? ' to ' + t.dropName : ''}. Courier: ${t.driverName}${car ? ', ' + car : ''}, ${t.driverPhone || ''}. Follow: ${trackLink(t)}`, country);
+  }
 }
 
 function driverMatchedPayload(t) {
   return {
     threadId: t.id, price: t.finalPrice, role: 'driver', counterpartName: t.riderName || 'Rider',
     counterpartPhone: t.ussd ? t.riderPhone : livePhone(t.riderPhone), pickup: t.pickup, drop: t.drop, pickupName: t.pickupName, dropName: t.dropName,
-    km: t.km, requiresStartCode: !!t.startCode, stops: t.stops || [], fromBooking: !!t.fromBooking
+    km: t.km, requiresStartCode: !!t.startCode, stops: t.stops || [], fromBooking: !!t.fromBooking,
+    ...(t.passenger ? { counterpartName: t.passenger.name, counterpartPhone: livePhone(t.passenger.phone), bookedBy: { name: t.riderName, phone: t.riderPhone } } : {}),
+    recipient: t.recipient ? { name: t.recipient.name, phone: livePhone(t.recipient.phone) } : null
   };
 }
 function riderMatchedPayload(t) {
@@ -1743,7 +1774,8 @@ function riderMatchedPayload(t) {
     counterpartPhone: livePhone(t.driverPhone), vehiclePlate: t.vehiclePlate, vehicleModel: t.vehicleModel, vehicleColor: t.vehicleColor,
     serviceCategory: t.serviceCategory || 'ride', vehicleType: t.vehicleType,
     negotiationLabel: categories.getCategory(t.serviceCategory || 'ride').negotiationLabel,
-    moneyDirection: categories.moneyDirectionFor(t.serviceCategory || 'ride', t.vehicleType), fromBooking: !!t.fromBooking
+    moneyDirection: categories.moneyDirectionFor(t.serviceCategory || 'ride', t.vehicleType), fromBooking: !!t.fromBooking,
+    passenger: t.passenger || null, recipient: t.recipient || null
   };
 }
 
@@ -1762,10 +1794,13 @@ async function activateBooking(b) {
     offers: [{ by: 'driver', price: b.finalPrice, ts: Date.now() }], status: 'accepted', finalPrice: b.finalPrice,
     riderSocketId, riderPhone: b.riderPhone, riderName: b.riderName, country: b.country,
     pickup: b.pickup, drop: b.drop, stops: b.stops, pickupName: b.pickupName, dropName: b.dropName, km: b.km,
-    fromBooking: b.id, createdAt: b.createdAt
+    fromBooking: b.id, createdAt: b.createdAt,
+    passenger: b.serviceCategory === 'ride' ? b.passenger || null : null,
+    recipient: b.serviceCategory === 'delivery' ? b.recipient || null : null
   };
   if (b.serviceCategory === 'ride') { t.startCode = String(crypto.randomInt(1000, 10000)); t.codeAttempts = 0; }
   threads.set(threadId, t);
+  smsNamedPeople(t, b.riderName, b.country);
   await bookings.setStatus(b.id, 'active', { threadId });
   if (driverSocketId) io.to(driverSocketId).emit('ride:matched', driverMatchedPayload(t));
   if (riderSocketId) io.to(riderSocketId).emit('ride:matched', riderMatchedPayload(t));
@@ -1897,7 +1932,7 @@ function requestPublicView(r) {
     pickupName: r.pickupName, dropName: r.dropName, proposedFare: r.proposedFare,
     vehicleType: r.vehicleType, serviceCategory: r.serviceCategory || 'ride', carTypeNote: r.carTypeNote || null,
     country: r.country, km: r.km, status: r.status, createdAt: r.createdAt,
-    riderStats: r.riderStats || null, stops: r.stops || [], passengerName: r.passenger ? r.passenger.name : null,
+    riderStats: r.riderStats || null, stops: r.stops || [], passengerName: r.passenger ? r.passenger.name : null, recipientName: r.recipient ? r.recipient.name : null,
     womenOnly: !!r.womenOnly, pickupNote: r.pickupNote || null, riderPhotoVerified: !!r.riderPhotoVerified, foodOrder: !!r.foodOrderId, prefs: r.prefs || [],
     fairGuide: r.fairGuide || null, phoneBooking: r.ussd ? (r.via || 'ussd') : null,
     riskPickup: r.riskPickup || 0, riskDrop: r.riskDrop || 0, hasPromo: !!r.promo, businessName: r.business ? r.business.name : null,
@@ -2202,7 +2237,9 @@ io.on('connection', (socket) => {
       serviceCategory: category, vehicleType: data.vehicleType, pickup: data.pickup, drop: data.drop,
       stops: category === 'cargo' ? [] : cleanStops(data.stops), pickupName: data.pickupName, dropName: data.dropName,
       km: Number(data.km) || null, proposedFare: fare, carTypeNote: data.carTypeNote && data.carTypeNote !== 'Any' ? data.carTypeNote : null,
-      scheduledAt: Number(data.scheduledAt)
+      scheduledAt: Number(data.scheduledAt),
+      passenger: category === 'ride' ? cleanContact(data.passenger, 'Passenger') : null,
+      recipient: category === 'delivery' ? cleanContact(data.recipient, 'Recipient') : null
     });
     io.to(driverRoom(b.country, b.serviceCategory, b.vehicleType)).emit('booking:new', await bookingViewForDrivers(b));
     reply({ ok: true, booking: b });
@@ -2366,6 +2403,7 @@ io.on('connection', (socket) => {
     if (category === 'ride' && data.passenger && data.passenger.phone) {
       r.passenger = { name: String(data.passenger.name || 'Passenger').slice(0, 60), phone: String(data.passenger.phone).slice(0, 20) };
     }
+    if (category === 'delivery') r.recipient = cleanContact(data.recipient, 'Recipient');
     r.womenOnly = category === 'ride' && !!data.womenOnly;
     r.prefs = (Array.isArray(data.prefs) ? data.prefs : []).filter(p => RIDE_PREFS.includes(p)).slice(0, 6);
     r.pickupNote = data.pickupNote ? String(data.pickupNote).replace(/\s+/g, ' ').trim().slice(0, 120) : null;
@@ -2569,6 +2607,7 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       t.pickup = r.pickup; t.drop = r.drop; t.stops = r.stops || [];
       t.pickupName = r.pickupName; t.dropName = r.dropName; t.km = r.km; t.createdAt = r.createdAt;
       t.passenger = r.passenger || null;
+      t.recipient = r.recipient || null;
       t.promo = r.promo || null; t.business = r.business || null; t.foodOrderId = r.foodOrderId || null; t.ussd = !!r.ussd;
       if (t.foodOrderId) food.update(t.foodOrderId, { thread_id: t.id, courier_name: t.driverName || null, courier_phone: t.driverPhone || null, status: 'on_the_way' })
         .then(() => food.getOrder(t.foodOrderId)).then(o => o && pushFoodStatus(o)).catch(() => {});
@@ -2597,19 +2636,17 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       drop: r ? r.drop : null, pickupName: r ? r.pickupName : null, dropName: r ? r.dropName : null,
       km: r ? r.km : null, requiresStartCode: !!t.startCode, stops: r ? (r.stops || []) : [],
       pickupNote: r ? r.pickupNote || null : null, riderPhotoVerified: !!(r && r.riderPhotoVerified && !t.passenger),
-      businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null, cover: t.cover || null, prefs: r ? (r.prefs || []) : []
+      businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null, cover: t.cover || null, prefs: r ? (r.prefs || []) : [],
+      recipient: t.recipient ? { name: t.recipient.name, phone: livePhone(t.recipient.phone) } : null
     });
     if (r) {
-      if (t.passenger) {
-        const car = [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ');
-        sms.sendSms([t.passenger.phone], `${r.riderName || 'Someone'} booked a GoFair ride for you. Driver: ${t.driverName}${car ? ', ' + car : ''}, ${t.driverPhone || ''}. Give the driver this trip code when you get in: ${t.startCode || '-'}. Follow: ${trackLink(t)}`, r.country);
-      }
+      smsNamedPeople(t, r.riderName, r.country);
       if (r.ussd && r.riderPhone) {
         const car = [t.vehicleColor, t.vehicleModel, t.vehiclePlate].filter(Boolean).join(' ');
         sms.sendSms([r.riderPhone], `GoFair: ${t.driverName || 'Your driver'} is coming${car ? ' - ' + car : ''}. Driver phone: ${t.driverPhone || ''}. Fare ${config.getCountry(r.country).currency} ${Number(finalPrice).toLocaleString()} (pay the driver). Trip code: ${t.startCode || '-'} - give it to the driver when you get in.`, r.country).catch(() => {});
       }
       io.to(r.riderSocketId).emit('ride:matched', {
-        passenger: t.passenger || null,
+        passenger: t.passenger || null, recipient: t.recipient || null,
         businessName: t.business ? t.business.name : null, promoCode: t.promo ? t.promo.code : null, cover: t.cover || null,
         startCode: t.startCode || null,
         threadId, price: finalPrice, role: 'rider', counterpartName: t.driverName,

@@ -21,7 +21,9 @@ async function findOrCreateRider(phone, fullName) {
     return rowToRider(rows[0]);
   }
   await pool.query(
-    'INSERT INTO riders (phone, full_name, created_at) VALUES ($1,$2,$3)',
+    // ON CONFLICT: the same phone connecting twice at once (two tabs, a quick
+    // reconnect) used to hit a duplicate-key error that crashed the server.
+    'INSERT INTO riders (phone, full_name, created_at) VALUES ($1,$2,$3) ON CONFLICT (phone) DO NOTHING',
     [phone, fullName || 'Rider', Date.now()]
   );
   const { rows: created } = await pool.query('SELECT * FROM riders WHERE phone = $1', [phone]);

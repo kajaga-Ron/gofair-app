@@ -50,6 +50,9 @@ async function initBookingsSchema() {
       cancelled_by     TEXT,
       created_at       BIGINT NOT NULL
     );
+    -- Booking for someone else (passenger) or a delivery to someone else (recipient): { name, phone }
+    ALTER TABLE bookings ADD COLUMN IF NOT EXISTS passenger JSONB;
+    ALTER TABLE bookings ADD COLUMN IF NOT EXISTS recipient JSONB;
     CREATE INDEX IF NOT EXISTS idx_bookings_status_time ON bookings(status, scheduled_at);
     CREATE INDEX IF NOT EXISTS idx_bookings_rider ON bookings(rider_phone);
     CREATE INDEX IF NOT EXISTS idx_bookings_driver ON bookings(driver_id);
@@ -68,7 +71,8 @@ function rowToBooking(r) {
     driverId: r.driver_id, driverName: r.driver_name,
     finalPrice: r.final_price != null ? Number(r.final_price) : null,
     offers: r.offers || [], reminded60: r.reminded_60, reminded15: r.reminded_15,
-    threadId: r.thread_id, cancelledBy: r.cancelled_by, createdAt: Number(r.created_at)
+    threadId: r.thread_id, cancelledBy: r.cancelled_by, createdAt: Number(r.created_at),
+    passenger: r.passenger || null, recipient: r.recipient || null
   };
 }
 
@@ -84,10 +88,11 @@ async function create(b) {
   const id = newId();
   await pool.query(
     `INSERT INTO bookings (id, rider_phone, rider_name, country, service_category, vehicle_type, pickup, drop_point, stops,
-       pickup_name, drop_name, km, proposed_fare, car_type_note, scheduled_at, status, created_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'open',$16)`,
+       pickup_name, drop_name, km, proposed_fare, car_type_note, scheduled_at, status, created_at, passenger, recipient)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'open',$16,$17,$18)`,
     [id, b.riderPhone, b.riderName, b.country, b.serviceCategory, b.vehicleType, JSON.stringify(b.pickup), JSON.stringify(b.drop),
-     JSON.stringify(b.stops || []), b.pickupName, b.dropName, b.km, b.proposedFare, b.carTypeNote || null, b.scheduledAt, Date.now()]
+     JSON.stringify(b.stops || []), b.pickupName, b.dropName, b.km, b.proposedFare, b.carTypeNote || null, b.scheduledAt, Date.now(),
+     b.passenger ? JSON.stringify(b.passenger) : null, b.recipient ? JSON.stringify(b.recipient) : null]
   );
   return get(id);
 }

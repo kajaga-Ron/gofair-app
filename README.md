@@ -1321,3 +1321,35 @@ Manipur, India, and the app priced 7,326 km.
 The real Mchinji → Lilongwe trip (~110 km) prices at about MWK 22,700
 by motorbike and MWK 57,000 by car, in line with Malawi's post-fuel-hike
 bus fares (Lilongwe–Blantyre, ~310 km, is now MWK 55,000–85,000 a seat).
+
+## Booking for someone else — now for booked rides and deliveries too
+
+Riders could already tick "👤 This ride is for someone else" for a ride
+right now. That now also works for:
+
+- **Rides booked for later.** The passenger gets an SMS when a driver
+  confirms ("Grace booked a GoFair ride for you on Wed 16 Dec, 17:30
+  from Area 47. Driver: …"), then a second SMS with the driver, car and
+  trip code about 15 minutes before pickup. The driver sees "👤 for
+  Mphatso" on the booking and the passenger's number on the trip
+  screen.
+- **Deliveries.** A new optional "📦 Who receives it?" box (name and
+  phone). The recipient gets an SMS with the courier's name, vehicle,
+  phone and a live tracking link. The courier sees "📦 to Tiwonge" on
+  the request and a tap-to-call number on the trip screen.
+- **Pick from my contacts.** A "📇 Pick from my contacts" button fills
+  in the name and number from the phone's address book. It shows on
+  phones that support it (Android Chrome and the installed app); on
+  others, typing the number still works.
+
+All these SMS need Africa's Talking (`AT_USERNAME`, `AT_API_KEY`) set on
+the server; without them messages are only logged.
+
+## Fixed: one customer connecting twice could crash the whole server
+
+When the same phone number connected twice at nearly the same moment
+(two tabs, a quick reconnect) for the first time, creating the customer
+record hit a duplicate-key error that wasn't caught, and Node stopped
+the server for everyone. The insert now ignores the duplicate, and the
+server logs any similar unexpected error instead of shutting down.
+Tested with 20 simultaneous connections from one new number: no crash.

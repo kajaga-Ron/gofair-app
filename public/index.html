@@ -538,6 +538,13 @@
       <div id="paxFields" class="field-stack hidden" style="margin-top:8px;">
         <div class="field"><input id="paxName" placeholder="Passenger's name"></div>
         <div class="field"><input id="paxPhone" type="tel" placeholder="Passenger's phone — they get the driver details and trip code"></div>
+        <button type="button" class="link-btn hidden" data-pickcontact="pax" style="text-align:left;">📇 Pick from my contacts</button>
+      </div>
+      <div id="recipientFields" class="field-stack hidden" style="margin-top:12px;">
+        <div class="sub" style="margin:0 0 4px;font-weight:700;">📦 Who receives it? <span style="font-weight:400;">(optional, if it's not you)</span></div>
+        <div class="field"><input id="rcpName" placeholder="Recipient's name"></div>
+        <div class="field"><input id="rcpPhone" type="tel" placeholder="Recipient's phone — they get the courier's details"></div>
+        <button type="button" class="link-btn hidden" data-pickcontact="rcp" style="text-align:left;">📇 Pick from my contacts</button>
       </div>
       <div class="when-toggle hidden" id="whenToggle">
         <button data-when="now" class="active">🚀 Now</button>
@@ -1521,6 +1528,7 @@ function configureFareUIForSelection(){
   document.getElementById('prefChips')?.classList.toggle('hidden', selectedCategory !== 'ride');
   if (selectedCategory !== 'ride') document.getElementById('womenOnly').checked = false;
   if (selectedCategory !== 'ride'){ const c = document.getElementById('forSomeoneElse'); if (c){ c.checked = false; document.getElementById('paxFields').classList.add('hidden'); } }
+  document.getElementById('recipientFields')?.classList.toggle('hidden', selectedCategory !== 'delivery');
   recalcFare();
 }
 
@@ -1538,6 +1546,8 @@ document.getElementById('btnRequest').onclick = ()=>{
            : 0;
   const passenger = passengerForSend();
   if (passenger && passenger.error){ toast(passenger.error); return; }
+  const recipient = recipientForSend();
+  if (recipient && recipient.error){ toast(recipient.error); return; }
 
   if (pricingModel === 'negotiate'){
     currentFare = parseInt(document.getElementById('fareInput').value, 10);
@@ -1555,7 +1565,7 @@ document.getElementById('btnRequest').onclick = ()=>{
   socket.emit('ride:create', {
     pickup: pickup.latlng, drop: dropPoint.latlng, pickupName: pickup.name, dropName: dropPoint.name,
     proposedFare: currentFare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km, carTypeNote,
-    stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined,
+    stops: stopsAllowed() ? stopsForSend() : [], passenger: passenger || undefined, recipient: recipient || undefined,
     womenOnly: selectedCategory === 'ride' && document.getElementById('womenOnly').checked,
     prefs: selectedCategory === 'ride' ? [...document.querySelectorAll('#prefChips .on')].map(b=>b.dataset.pref) : [],
     business: document.getElementById('chargeBusiness').checked && !document.getElementById('businessRow').classList.contains('hidden'),
@@ -1666,6 +1676,9 @@ socket.on('ride:matched', (info)=>{
       pb.innerHTML = `👤 Ride for <b>${escapeHtml(info.passenger.name)}</b> · ${escapeHtml(prettyPhone(info.passenger.phone))}<br>
         <a class="link-btn" target="_blank" rel="noopener" href="https://wa.me/${phoneForLink(info.passenger.phone)}?text=${text}">Send them the driver details and code on WhatsApp</a>`;
       pb.classList.remove('hidden');
+    } else if (info.recipient){
+      pb.innerHTML = `📦 Delivering to <b>${escapeHtml(info.recipient.name)}</b> · ${escapeHtml(prettyPhone(info.recipient.phone))} — we've texted them the courier's details.`;
+      pb.classList.remove('hidden');
     } else pb.classList.add('hidden');
     matchedInfo._started = false; lastDriverPos = null; lastEtaAt = 0;
     document.getElementById('riderChatMessages').innerHTML = '';
@@ -1716,6 +1729,7 @@ function renderActiveTrip(info){
     ${info.riderPhotoVerified ? `<div class="rider-photo hidden" id="riderPhotoBox"><img alt="Customer photo"><div class="sub2">Check this is your customer before you start the trip.</div></div>` : ''}
     <div class="sub2" style="margin-top:4px;">${phoneLine(info.counterpartPhone)}</div>
     ${info.bookedBy ? `<div class="pax-banner">Booked by ${escapeHtml(info.bookedBy.name || 'a customer')} · ${escapeHtml(prettyPhone(info.bookedBy.phone))} — the passenger has the trip code</div>` : ''}
+    ${info.recipient ? `<div class="pax-banner">📦 Deliver to ${escapeHtml(info.recipient.name)}${info.recipient.phone ? ` · <a href="tel:${escapeHtml(info.recipient.phone)}">${escapeHtml(prettyPhone(info.recipient.phone))}</a>` : ''}</div>` : ''}
     <div class="contact-row">
       <button class="btn btn-outline contact-btn" data-appcall="1" data-i18n="trip.callApp">🎧 Call in app</button>
       ${info.counterpartPhone ? `<a class="btn btn-outline contact-btn" href="tel:${info.counterpartPhone}">📞 Phone call</a>` : ''}
@@ -2646,10 +2660,15 @@ async function submitBooking(){
   const fare = parseInt(document.getElementById('fareInput').value, 10);
   if (!fare || fare <= 0){ toast('Enter the fare you want to pay'); return; }
   const carTypeNote = !document.getElementById('carTypeWrap').classList.contains('hidden') ? document.getElementById('carTypeSelect').value : undefined;
+  const passenger = passengerForSend();
+  if (passenger && passenger.error){ toast(passenger.error); return; }
+  const recipient = recipientForSend();
+  if (recipient && recipient.error){ toast(recipient.error); return; }
   const btn = document.getElementById('btnRequest'); btn.disabled = true;
   socket.emit('booking:create', {
     pickup: pickup.latlng, drop: drop.latlng, stops: stopsForSend(), pickupName: pickup.name, dropName: drop.name,
-    proposedFare: fare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km: tripKm(), carTypeNote, scheduledAt: when
+    proposedFare: fare, vehicleType: selectedVehicleType, serviceCategory: selectedCategory, km: tripKm(), carTypeNote, scheduledAt: when,
+    passenger: passenger || undefined, recipient: recipient || undefined
   }, (res)=>{
     btn.disabled = false;
     if (res && res.needVerification){ openPhoneVerification(()=> submitBooking()); return; }
@@ -2684,6 +2703,7 @@ function openMyBookings(){
           ${stopsHtml(b.stops)}
           <div class="rl"><span class="dot d"></span><div>${escapeHtml(b.dropName || 'Destination')}</div></div>
         </div>
+        ${b.passenger ? `<div class="sub" style="margin:0 0 4px;">👤 For ${escapeHtml(b.passenger.name)} · ${escapeHtml(prettyPhone(b.passenger.phone))}</div>` : ''}${b.recipient ? `<div class="sub" style="margin:0 0 4px;">📦 To ${escapeHtml(b.recipient.name)} · ${escapeHtml(prettyPhone(b.recipient.phone))}</div>` : ''}
         <div class="sub" style="margin:0;">${b.finalPrice ? `Agreed: <b>${cur} ${fmtUGX(b.finalPrice)}</b> with ${escapeHtml(b.driverName || 'your driver')}` : `Your fare: <b>${cur} ${fmtUGX(b.proposedFare)}</b>`}</div>
         ${offers}
         ${['open','confirmed'].includes(b.status) ? `<button class="link-btn" style="color:var(--rust);" data-cancelbooking="${b.id}">Cancel booking</button>` : ''}
@@ -2737,7 +2757,7 @@ function renderDriverBookings(){
         ${stopsHtml(b.stops)}
         <div class="rl"><span class="dot d"></span><div><div class="lbl">Going to</div>${escapeHtml(b.dropName || 'Pinned location')}</div></div>
       </div>
-      <div class="req-dist">${b.km ? b.km.toFixed(1) + ' km · ' : ''}${escapeHtml(b.riderName || 'Customer')}${b.carTypeNote ? ' · prefers ' + escapeHtml(b.carTypeNote) : ''}</div>
+      <div class="req-dist">${b.km ? b.km.toFixed(1) + ' km · ' : ''}${escapeHtml(b.riderName || 'Customer')}${b.carTypeNote ? ' · prefers ' + escapeHtml(b.carTypeNote) : ''}${b.passengerName ? ' · 👤 for ' + escapeHtml(b.passengerName) : ''}${b.recipientName ? ' · 📦 to ' + escapeHtml(b.recipientName) : ''}</div>
       ${riderStatsLine(b.riderStats)}
       <button class="link-btn" data-bkmap="${b.id}">🗺️ See on map</button>
       ${b.status === 'open' ? `
@@ -3517,6 +3537,34 @@ function passengerForSend(){
   if (!name || phone.replace(/\D/g,'').length < 9) return { error: 'Enter the passenger\'s name and phone number' };
   return { name, phone };
 }
+// Delivery recipient: optional. Leave both empty if the sender receives it.
+function recipientForSend(){
+  if (selectedCategory !== 'delivery') return null;
+  const name = document.getElementById('rcpName').value.trim(), phone = document.getElementById('rcpPhone').value.trim();
+  if (!name && !phone) return null;
+  if (phone.replace(/\D/g,'').length < 9) return { error: 'Enter the recipient\'s phone number, or leave both recipient boxes empty' };
+  return { name: name || 'Recipient', phone };
+}
+// "Pick from my contacts" — Android Chrome and installed app (Contact Picker API).
+// Hidden on phones that don't support it; typing the number still works there.
+(function(){
+  const supported = 'contacts' in navigator && 'ContactsManager' in window;
+  document.querySelectorAll('[data-pickcontact]').forEach(btn=>{
+    if (!supported) return;
+    btn.classList.remove('hidden');
+    btn.onclick = async ()=>{
+      try{
+        const [c] = await navigator.contacts.select(['name','tel'], { multiple:false });
+        if (!c) return;
+        const who = btn.dataset.pickcontact;
+        const tel = (c.tel || []).find(Boolean);
+        if (c.name && c.name[0]) document.getElementById(who + 'Name').value = c.name[0];
+        if (tel) document.getElementById(who + 'Phone').value = tel;
+        if (!tel) toast('That contact has no phone number saved');
+      }catch(e){ /* closed the picker */ }
+    };
+  });
+})();
 document.getElementById('forSomeoneElse').addEventListener('change', (e)=>{
   document.getElementById('paxFields').classList.toggle('hidden', !e.target.checked);
 });
@@ -4952,7 +5000,7 @@ function renderDriverRequests(){
         <div class="req-price">${currentCurrency} ${fmtUGX(r.proposedFare)}</div>
       </div>
       <div class="req-dist">${r.km != null ? Number(r.km).toFixed(1) + ' km trip · ' : ''}${escapeHtml(r.riderName || 'Customer')}'s proposed fare${r.carTypeNote ? ` · prefers ${r.carTypeNote}` : ''}${r._distKm != null ? `<span class="req-near">📍 ${r._distKm < 1 ? Math.round(r._distKm*1000) + ' m' : r._distKm.toFixed(1) + ' km'} from you</span>` : ''}</div>
-      ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}
+      ${riderStatsLine(r.riderStats)}${r.passengerName ? `<span class="rider-stats" style="margin-left:4px;">👤 for ${escapeHtml(r.passengerName)}</span>` : ''}${r.recipientName ? `<span class="rider-stats" style="margin-left:4px;">📦 to ${escapeHtml(r.recipientName)}</span>` : ''}
       <div>${r.womenOnly ? '<span class="req-badge wo">👩 Women-only request</span>' : ''}${r.riderPhotoVerified ? '<span class="req-badge ph">📸 Photo-verified customer</span>' : ''}</div>
       ${r.pickupNote ? `<div class="req-note">📝 ${escapeHtml(r.pickupNote)}</div>` : ''}
       <div>${r.riskPickup ? `<span class="req-badge rk">⚠️ ${r.riskPickup} safety reports near pickup (90 days)</span>` : ''}${r.riskDrop ? `<span class="req-badge rk">⚠️ ${r.riskDrop} safety reports near destination</span>` : ''}${r.businessName ? `<span class="req-badge bz">💼 Business ride — ${escapeHtml(r.businessName)} pays; fare goes to your wallet</span>` : ''}${r.hasPromo ? '<span class="req-badge pr">🎟️ Customer has a promo — GoFair pays you the discount</span>' : ''}${r.foodOrder ? '<span class="req-badge bz">🍲 Food delivery — collect at the restaurant</span>' : ''}${prefBadges(r.prefs)}${r.phoneBooking ? '<span class="req-badge bz">📞 Basic-phone booking — fixed fare, call the customer</span>' : ''}</div>
