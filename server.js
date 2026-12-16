@@ -29,6 +29,7 @@ const payments = require('./payments');
 const trips = require('./trips');
 const shops = require('./shops');
 const settings = require('./settings');
+const pricecheck = require('./pricecheck');
 const roadguide = require('./roadguide');
 const extras = require('./extras');
 const bookings = require('./bookings');
@@ -1417,7 +1418,8 @@ app.get('/api/rider/fare/pay/:paymentId/status', async (req, res) => {
         pickupName: r?.pickupName, dropName: r?.dropName, pickup: r?.pickup, drop: r?.drop, km: r?.km,
         finalPrice: payment.fare_amount, commissionAmount: payment.commission,
         commissionRate: payment.fare_amount ? payment.commission / payment.fare_amount : null,
-        paymentMethod: method, status: 'completed', createdAt: r?.createdAt
+        paymentMethod: method, status: 'completed', createdAt: r?.createdAt,
+        ...priceCheckFields(t)
       });
       await finishPromo(t, r?.country || t.country, { creditDriver: false }).catch(e => console.warn('promo', e.message));
       await afterTripDone(t, r?.country || t.country, Number(payment.fare_amount));
@@ -1471,6 +1473,13 @@ app.get('/api/admin/settings/rates', requireAdmin, async (req, res) => {
     }
   }
   res.json({ rates: rateRows, wasteRates: wasteRows, commissions: commissionRows });
+});
+
+// Price check: agreed prices vs the rate card, per country and vehicle,
+// with a recommended new rate where they have drifted apart.
+app.get('/api/admin/price-check', requireAdmin, async (req, res) => {
+  try { res.json(await pricecheck.priceCheck()); }
+  catch (e) { console.error('price-check', e); res.status(500).json({ error: 'Could not run the price check.' }); }
 });
 
 app.post('/api/admin/settings/rate', requireAdmin, async (req, res) => {
@@ -1881,6 +1890,14 @@ function driverRoom(country, category, subType) {
 // sync, but only this server-side version factors in real-time demand and
 // a rider's cancellation penalty — the client can't see either of those.
 
+// What a finished negotiation tells the Price check: the rate-card fare,
+// the rider's opening offer, and how many counter-offers came after the
+// driver's first reply.
+function priceCheckFields(t) {
+  if (!t || (t.pricingModel && t.pricingModel !== 'negotiate')) return {};
+  return { listFare: t.listFare, proposedFare: t.proposedFare, offerCount: Array.isArray(t.offers) ? Math.max(0, t.offers.length - 1) : null };
+}
+
 async function baseFareForKm(km, vehicleType, country) {
   const override = await settings.getRateOverride(country, vehicleType);
   const rates = config.getCountry(country).rates;
@@ -2250,6 +2267,11 @@ io.on('connection', (socket) => {
       if (pc.error) return ack && ack({ error: pc.error });
       r.promo = { code: pc.code, kind: pc.kind, value: pc.value, maxDiscount: pc.maxDiscount };
     }
+    // The plain rate-card fare (no rush-hour/demand uplift), kept so the
+    // admin Price check can compare it with what was actually agreed.
+    if (categories.pricingModelFor(category, r.vehicleType) === 'negotiate' && Number(r.km) > 0) {
+      r.listFare = config.roundFare(country, await baseFareForKm(Number(r.km), r.vehicleType, country));
+    }
     const pl = latLngOf(r.pickup), dl = latLngOf(r.drop);
     if (['ride', 'delivery', 'cargo'].includes(category)) r.fairGuide = await growth.fareGuide({ country, category, vehicleType: data.vehicleType, pickup: pl, drop: dl, km: r.km }).catch(() => null);
     r.riskPickup = await growth.areaRisk(country, pl).catch(() => 0);
@@ -2392,7 +2414,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       id, requestId, driverSocketId: socket.id, driverName: socket.data.name, driverPhone: socket.data.phone,
       vehiclePlate: socket.data.vehiclePlate, vehicleModel: socket.data.vehicleModel, vehicleColor: socket.data.vehicleColor,
       pricingModel, serviceCategory: r.serviceCategory || 'ride', vehicleType: r.vehicleType,
-      offers: [{ by: 'driver', price: openingPrice, ts: Date.now() }], status: 'open'
+      offers: [{ by: 'driver', price: openingPrice, ts: Date.now() }], status: 'open',
+      listFare: r.listFare, proposedFare: r.ussd ? null : r.proposedFare
     };
     threads.set(id, t);
     io.to(r.riderSocketId).emit('thread:new', threadPublicView(t));
@@ -2534,7 +2557,8 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
       currency: config.getCountry(country).currency,
       pickupName: r?.pickupName ?? t.pickupName, dropName: r?.dropName ?? t.dropName, pickup: r?.pickup ?? t.pickup, drop: r?.drop ?? t.drop, km: r?.km ?? t.km,
       finalPrice: t.finalPrice, commissionAmount: result.commission, commissionRate,
-      paymentMethod: t.business ? 'business' : (t.paidBy || 'cash'), status: 'completed', createdAt: r?.createdAt ?? t.createdAt
+      paymentMethod: t.business ? 'business' : (t.paidBy || 'cash'), status: 'completed', createdAt: r?.createdAt ?? t.createdAt,
+      ...priceCheckFields(t)
     });
     if (t.business) pool.query('UPDATE trips SET business_id = $2 WHERE thread_id = $1', [threadId, t.business.id]).catch(() => {});
     await finishPromo(t, country, { creditDriver: true }).catch(e => console.warn('promo', e.message));

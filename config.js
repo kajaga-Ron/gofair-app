@@ -70,10 +70,17 @@ const COUNTRIES = {
     wasteRates: { collectionFee: 40, recyclingPerKg: 2 } // placeholder — not researched against real Zambia waste-management pricing
   },
   MW: {
-    // Calibrated against a published Blantyre taxi rate of roughly
-    // MWK 200/km — the earlier placeholder here was 5-8x too high,
-    // a good reason this got checked against real data before
-    // actually launching rather than left as a guess.
+    // Raised Dec 2026 after on-the-ground feedback from Malawi that fares
+    // were far below the market. The previous rates (car 400 + 100/km,
+    // about MWK 900 for 5km, roughly US$0.50) could not cover fuel,
+    // especially during the late-2026 fuel shortage.
+    // New car rate gives ~MWK 4,500 for 5km: a little under a normal
+    // Lilongwe taxi (price-guide sites quote ~MWK 5,000 + 400/km, about
+    // 7,000 for 5km) to keep the "fair price" promise, and riders can
+    // still offer more. Motorbike gives ~MWK 1,300 for a 3km hop, in the
+    // MWK 1,000-2,000 range reported for kabaza short trips.
+    // Check these against real agreed prices in Admin -> Rates -> Price
+    // check once Malawi trips build up, rather than guessing again.
     name: 'Malawi',
     currency: 'MWK',
     flag: '🇲🇼',
@@ -83,24 +90,15 @@ const COUNTRIES = {
     documentLabels: { national_id: 'National Identity Card', driving_license: 'Driving Licence' },
     minWalletBalance: 5000,
     mapCenter: [-13.9626, 33.7741], // Lilongwe
-    // Recalibrated after real testing feedback flagged fares as too high.
-    // Honest note: research turned up conflicting real data for Malawi —
-    // one source gives an explicit taxi-calculator formula (5,000 MWK
-    // base + 400 MWK/km, implying ~7,000 MWK for 5km) while another
-    // (Blantyre-specific) suggests a much cheaper ~200 MWK/km with
-    // almost no base fee — nearly a 10x gap between two "real" sources.
-    // Kept this LOWER, since actual tester feedback (real usage
-    // behavior) is stronger evidence than either published rate card,
-    // and both sources agree the calculator figure may be skewed toward
-    // a premium/airport-transfer tier rather than everyday local pricing.
+    ratesReviewed: '2026-12-16',
     emergencyNumber: '997', // police / general emergency line
     mobileMoney: ['airtel'], // MTN does not operate in Malawi; TNM Mpamba is not integrated yet
     rates: {
-      motorcycle: { base: 250, perKm: 60 },
-      car: { base: 400, perKm: 100 },
-      pickup_truck: { base: 600, perKm: 150 }, // cargo rates — placeholder, scaled from the car rate, not independently researched
-      small_truck: { base: 1000, perKm: 250 },
-      large_truck: { base: 1600, perKm: 400 }
+      motorcycle: { base: 700, perKm: 200 },
+      car: { base: 2000, perKm: 500 },
+      pickup_truck: { base: 3000, perKm: 750 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x), not independently researched
+      small_truck: { base: 5000, perKm: 1250 },
+      large_truck: { base: 8000, perKm: 2000 }
     },
     wasteRates: { collectionFee: 800, recyclingPerKg: 30 } // placeholder — not researched against real Malawi waste-management pricing
   },

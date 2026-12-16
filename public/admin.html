@@ -265,7 +265,12 @@
       <h1>Rates &amp; commission</h1>
       <p class="sub">Change a price here and it applies immediately — no code change or redeploy needed. A pink dot means this number has been changed from the built-in default.</p>
 
-      <h2 style="margin-top:22px;font-size:16px;">Fare rates (base + per-km) by country and vehicle</h2>
+      <h2 style="margin-top:22px;font-size:16px;">Price check — are our fares in line with the market?</h2>
+      <p class="sub" style="margin-bottom:10px;">Compares the prices riders and drivers actually agreed in the last 90 days with what our rates suggested. If they keep agreeing well above or below, the rates are off and a new rate is recommended. Nothing changes until you press <b>Use this rate</b>.</p>
+      <label style="font-size:13px;"><input type="checkbox" id="pcAll"> Show every country and vehicle (not only the ones that need attention)</label>
+      <div id="priceCheck" style="margin:10px 0 6px;"></div>
+
+            <h2 style="margin-top:22px;font-size:16px;">Fare rates (base + per-km) by country and vehicle</h2>
       <div id="ratesTable"></div>
 
       <h2 style="margin-top:26px;font-size:16px;">Waste collection &amp; recycling rates by country</h2>
@@ -421,8 +426,58 @@ document.querySelectorAll('.section-tabs button').forEach(b=>{
   };
 });
 
+const PC_VERDICT = {
+  too_low:  { label: 'Fares too low', color: 'var(--rust)' },
+  too_high: { label: 'Fares too high', color: 'var(--rust)' },
+  in_line:  { label: 'In line', color: 'var(--teal)' },
+  not_enough_data: { label: 'Not enough trips yet', color: 'var(--ink-soft)' }
+};
+async function loadPriceCheck(){
+  const box = document.getElementById('priceCheck');
+  box.innerHTML = '<div class="meta">Checking…</div>';
+  const res = await fetch('/api/admin/price-check', { headers: { Authorization: `Bearer ${adminToken}` } });
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok){ box.innerHTML = `<div class="err">${data.error || 'Price check failed.'}</div>`; return; }
+  const showAll = document.getElementById('pcAll').checked;
+  const rows = data.rows.filter(r => showAll || r.verdict === 'too_low' || r.verdict === 'too_high');
+  const staleCountries = [...new Set(data.rows.filter(r => r.stale).map(r => r.countryName))];
+  const staleNote = staleCountries.length
+    ? `<div class="meta" style="margin-bottom:10px;"><b style="color:var(--rust)">Due for a price review</b> (not reviewed in ${data.staleDays}+ days, or never recorded): ${staleCountries.join(', ')}. Check a few local taxi prices, then save the rates below — that records the review.</div>` : '';
+  if (!rows.length){ box.innerHTML = staleNote + '<div class="meta">No rates are out of line with what people are agreeing. Tick the box above to see every rate.</div>'; return; }
+  const n = v => Number(v).toLocaleString();
+  box.innerHTML = staleNote + rows.map(r => {
+    const v = PC_VERDICT[r.verdict];
+    const pct = r.agreedVsSuggested ? Math.round((r.agreedVsSuggested - 1) * 100) : null;
+    const drift = pct === null ? '' : pct >= 0 ? `people agree on average <b>${pct}% above</b> our suggestion` : `people agree on average <b>${-pct}% below</b> our suggestion`;
+    const pushed = r.riderPaidMoreThanOffered === null ? '' : ` · riders paid more than they first offered in ${Math.round(r.riderPaidMoreThanOffered * 100)}% of trips`;
+    const reviewed = r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString() : 'never recorded';
+    return `<div class="card" style="padding:14px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+        <b>${r.countryName} — ${r.vehicleType}</b>
+        <span style="font-weight:700;font-size:12.5px;color:${v.color}">${v.label}</span>
+      </div>
+      <div class="meta">Now: ${r.currency} ${n(r.current.base)} + ${n(r.current.perKm)}/km${r.isOverridden ? ' (changed in admin)' : ''} · last reviewed ${reviewed}</div>
+      <div class="meta">${r.trips} trip${r.trips === 1 ? '' : 's'} in ${data.windowDays} days${r.trips < r.minTrips ? ` (need ${r.minTrips} for a recommendation)` : ''}${drift ? ' · ' + drift : ''}${pushed}</div>
+      ${r.recommended ? `<div class="actions" style="margin-top:8px;align-items:center;gap:10px;display:flex;flex-wrap:wrap;">
+        <span style="font-size:13px;">Recommended: <b>${r.currency} ${n(r.recommended.base)} + ${n(r.recommended.perKm)}/km</b></span>
+        <button class="btn-approve" style="flex:none;padding:8px 16px;" data-pc-apply="${r.country}|${r.vehicleType}|${r.recommended.base}|${r.recommended.perKm}">Use this rate</button>
+      </div>` : ''}
+    </div>`;
+  }).join('');
+  box.querySelectorAll('[data-pc-apply]').forEach(btn => {
+    btn.onclick = async () => {
+      const [country, vehicleType, base, perKm] = btn.dataset.pcApply.split('|');
+      if (!confirm(`Change ${country} ${vehicleType} to ${base} + ${perKm}/km? It applies to new requests straight away.`)) return;
+      await fetch('/api/admin/settings/rate', { method:'POST', headers:{'Content-Type':'application/json', Authorization:`Bearer ${adminToken}`}, body: JSON.stringify({ country, vehicleType, base: Number(base), perKm: Number(perKm) }) });
+      loadRates();
+    };
+  });
+}
+document.getElementById('pcAll').onchange = loadPriceCheck;
+
 async function loadRates(){
   const res = await fetch('/api/admin/settings/rates', { headers: { Authorization: `Bearer ${adminToken}` } });
+  loadPriceCheck();
   const data = await res.json();
 
   document.getElementById('ratesTable').innerHTML = data.rates.map(r => `

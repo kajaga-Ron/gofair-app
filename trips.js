@@ -23,7 +23,8 @@ async function recordTrip({
   serviceCategory, vehicleType, country, currency,
   pickupName, dropName, pickup, drop, km,
   finalPrice, commissionAmount, commissionRate, paymentMethod,
-  status, cancelledBy, penalized, ratingStars, createdAt
+  status, cancelledBy, penalized, ratingStars, createdAt,
+  listFare, proposedFare, offerCount
 }) {
   const id = nextId();
   await pool.query(
@@ -32,15 +33,19 @@ async function recordTrip({
       service_category, vehicle_type, country, currency,
       pickup_name, drop_name, pickup_lat, pickup_lng, drop_lat, drop_lng, km,
       final_price, commission_amount, commission_rate, payment_method,
-      status, cancelled_by, penalized, rating_stars, created_at, ended_at
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+      status, cancelled_by, penalized, rating_stars, created_at, ended_at,
+      list_fare, proposed_fare, offer_count
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31)`,
     [
       id, requestId || null, threadId || null, riderPhone || null, riderName || null, driverId || null, driverName || null,
       serviceCategory || 'ride', vehicleType || null, country || 'UG', currency || null,
       pickupName || null, dropName || null,
       pickup ? pickup[0] : null, pickup ? pickup[1] : null, drop ? drop[0] : null, drop ? drop[1] : null, km || null,
       finalPrice || null, commissionAmount || null, commissionRate || null, paymentMethod || null,
-      status, cancelledBy || null, !!penalized, ratingStars || null, createdAt || Date.now(), Date.now()
+      status, cancelledBy || null, !!penalized, ratingStars || null, createdAt || Date.now(), Date.now(),
+      Number.isFinite(listFare) ? Math.round(listFare) : null,
+      Number.isFinite(Number(proposedFare)) && Number(proposedFare) > 0 ? Math.round(Number(proposedFare)) : null,
+      Number.isInteger(offerCount) ? offerCount : null
     ]
   );
   return { id };

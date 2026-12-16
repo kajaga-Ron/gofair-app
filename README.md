@@ -1174,3 +1174,61 @@ it. Riders now have a "📜 My trips" screen (from the category picker),
 and drivers have the same on their dashboard — both pulling from the
 same real, persistent records, confirmed with a live test on both
 sides.
+
+## Malawi fares raised, plus a Price check that tells you when rates are off
+
+### Malawi — the old rates were far below the market
+Feedback from Malawi: fares were much too low. The previous car rate
+(MWK 400 + 100/km) gave about **MWK 900 for 5 km**, roughly US$0.50,
+which can't cover fuel, especially during the late-2026 fuel shortage.
+
+| | Before | Now | 3 km | 5 km | 10 km |
+|---|---|---|---|---|---|
+| Car | 400 + 100/km | 2,000 + 500/km | 3,500 | 4,500 | 7,000 |
+| Motorbike | 250 + 60/km | 700 + 200/km | 1,300 | 1,700 | 2,700 |
+
+Cargo rates moved up by the same proportion. The car rate sits a little
+under a normal Lilongwe taxi (price-guide sites quote about MWK 7,000
+for 5 km) to keep the "fair price" promise. Riders can still offer
+more, and these rates are only suggestions in a negotiation anyway.
+Inflation (18.6% in October 2026) was not used: it would only have
+taken MWK 900 to about 1,070, because the starting point was wrong,
+not just old.
+
+**Check after deploying:** if someone already changed Malawi's rates
+in Admin → Rates & commission (shown with a pink dot), that saved value
+still wins over these new defaults. Press "Reset to default" on those
+rows to use the new ones.
+
+### Price check — so prices stop needing to be chased by hand
+GoFair riders and drivers bargain, so every finished trip is a real
+market price. Admin → **Rates & commission** now opens with a
+**Price check**. For each country and vehicle it compares what people
+actually agreed in the last 90 days with what our rates suggest:
+
+- **Fares too low / too high**: people agree more than 10% away from
+  our suggestion, across at least 20 trips. It shows a recommended
+  rate and a **Use this rate** button. Nothing changes until an admin
+  presses it.
+- How often riders ended up paying **more than they first offered**,
+  a sign drivers are pushing the price up.
+- **Due for a price review**: countries whose rates nobody has
+  reviewed in 90 days. Saving a rate in admin records the review;
+  for built-in defaults it's the `ratesReviewed` date in `config.js`.
+
+To make this possible, each trip now also saves the rate-card fare at
+the time, the rider's opening offer, and how many counter-offers it
+took (`list_fare`, `proposed_fare`, `offer_count` on `trips`; added
+automatically on start-up). The check always compares with today's
+rates, so after you approve a new rate the same old trips don't keep
+recommending another change.
+
+### Tested directly
+- A real Malawi ride, end to end, on a local database: 5 km by car
+  suggested MWK 4,500 (shown as 5,200 with the late-night uplift). The
+  rider offered 4,500, the driver countered, and they agreed at 5,200.
+  The trip saved all three numbers.
+- Price check with 30 test motorbike trips agreed 40% above the rate:
+  flagged "Fares too low" and recommended MWK 1,000 + 300/km. Pressing
+  **Use this rate** saved it, after which the row read "In line".
+- Car trips within 3% of the rate: correctly left alone.

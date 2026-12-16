@@ -255,6 +255,12 @@ async function initSchema() {
     -- Driver referral programme.
     ALTER TABLE trips ADD COLUMN IF NOT EXISTS tip_amount NUMERIC;
     ALTER TABLE trips ADD COLUMN IF NOT EXISTS passenger_name TEXT;
+    -- Price check (admin): what the app suggested from the rate card at
+    -- the time, what the rider opened with, and how many counter-offers
+    -- it took. Compared with final_price to show if rates match the market.
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS list_fare BIGINT;
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS proposed_fare BIGINT;
+    ALTER TABLE trips ADD COLUMN IF NOT EXISTS offer_count INT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_code TEXT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referred_by TEXT;
     ALTER TABLE drivers ADD COLUMN IF NOT EXISTS referral_bonus_paid BOOLEAN NOT NULL DEFAULT FALSE;
