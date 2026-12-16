@@ -1353,3 +1353,16 @@ record hit a duplicate-key error that wasn't caught, and Node stopped
 the server for everyone. The insert now ignores the duplicate, and the
 server logs any similar unexpected error instead of shutting down.
 Tested with 20 simultaneous connections from one new number: no crash.
+
+## Fares match the market, with a lowest offer (Dec 2026)
+
+- Malawi rates now match normal taxi prices instead of undercutting them
+  (car MWK 3,500 + 800/km, about 7,500 for 5 km and 9,900 for 8 km;
+  motorbike MWK 900 + 300/km). See the comment in `config.js`.
+- Riders can still name their price, but not below 80% of the rate-card
+  fare for the trip (`MIN_OFFER_SHARE`, default `0.8`; set `0` to turn it
+  off). This applies to new requests, booked-ahead rides and the rider's
+  counter-offers; drivers may still offer lower if they choose. The app
+  shows "lowest offer" next to the suggested fare. The distance used is
+  never less than the straight line between pickup and drop-off, so a
+  wrong distance can't push the minimum down.

@@ -1966,6 +1966,33 @@ function priceCheckFields(t) {
   return { listFare: t.listFare, proposedFare: t.proposedFare, offerCount: Array.isArray(t.offers) ? Math.max(0, t.offers.length - 1) : null };
 }
 
+// Lowest price a rider may offer, as a share of the plain rate-card
+// fare (MIN_OFFER_SHARE, default 0.8 = 80%). Offers far below what taxis
+// charge just sit unanswered because drivers won't take them; this keeps
+// room to haggle without letting a request go out at a price no driver
+// will accept. Only for negotiated rides, deliveries and cargo with a
+// per-km vehicle rate; 0 means no floor.
+const MIN_OFFER_SHARE = (() => {
+  const raw = String(process.env.MIN_OFFER_SHARE ?? '').trim();
+  const v = Number(raw);
+  return raw !== '' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : 0.8;
+})();
+async function offerFloor({ country, category, vehicleType, km, pickup, drop }) {
+  if (!MIN_OFFER_SHARE || !['ride', 'delivery', 'cargo'].includes(category)) return 0;
+  if (categories.pricingModelFor(category, vehicleType) !== 'negotiate') return 0;
+  const override = await settings.getRateOverride(country, vehicleType);
+  if (!override && !config.getCountry(country).rates[vehicleType]) return 0;
+  // The app sends the road distance; never trust less than the straight line.
+  const pl = latLngOf(pickup), dl = latLngOf(drop);
+  const straight = pl && dl ? growth.meters(pl, dl) / 1000 : 0;
+  const tripKm = Math.max(Number(km) || 0, straight);
+  if (!(tripKm > 0)) return 0;
+  return config.roundFare(country, (await baseFareForKm(tripKm, vehicleType, country)) * MIN_OFFER_SHARE);
+}
+function lowOfferMessage(country, floor) {
+  return `That price is too low for this trip. Drivers won't take it. Please offer at least ${config.getCountry(country).currency} ${floor.toLocaleString()}.`;
+}
+
 async function baseFareForKm(km, vehicleType, country) {
   const override = await settings.getRateOverride(country, vehicleType);
   const rates = config.getCountry(country).rates;
@@ -2232,6 +2259,11 @@ io.on('connection', (socket) => {
     const fare = Number(data.proposedFare);
     if (!Number.isFinite(fare) || fare <= 0) return reply({ error: 'Enter the fare you want to pay.' });
     if (!Array.isArray(data.pickup) || !Array.isArray(data.drop)) return reply({ error: 'Set pickup and destination.' });
+    {
+      const bkCountry = socket.data.country || config.DEFAULT_COUNTRY;
+      const floor = await offerFloor({ country: bkCountry, category, vehicleType: data.vehicleType, km: data.km, pickup: data.pickup, drop: data.drop }).catch(() => 0);
+      if (floor && fare < floor) return reply({ error: lowOfferMessage(bkCountry, floor), minFare: floor });
+    }
     const b = await bookings.create({
       riderPhone: socket.data.riderPhone, riderName: socket.data.name, country: socket.data.country || config.DEFAULT_COUNTRY,
       serviceCategory: category, vehicleType: data.vehicleType, pickup: data.pickup, drop: data.drop,
@@ -2355,8 +2387,10 @@ io.on('connection', (socket) => {
       if (penalty.active) penaltyPct = penalty.pct;
     }
     const suggested = config.roundFare(country, base * tMult * dMult * (1 + penaltyPct));
+    const minFare = await offerFloor({ country, category, vehicleType, km }).catch(() => 0);
     ack({
       suggestedFare: suggested,
+      minFare: minFare || null,
       currency,
       negotiationLabel,
       demandMultiplier: dMult,
@@ -2424,6 +2458,9 @@ io.on('connection', (socket) => {
     if (categories.pricingModelFor(category, r.vehicleType) === 'negotiate' && Number(r.km) > 0) {
       r.listFare = config.roundFare(country, await baseFareForKm(Number(r.km), r.vehicleType, country));
     }
+    const floor = await offerFloor({ country, category, vehicleType: r.vehicleType, km: r.km, pickup: r.pickup, drop: r.drop }).catch(() => 0);
+    if (floor && !(Number(r.proposedFare) >= floor)) return ack && ack({ error: lowOfferMessage(country, floor), minFare: floor });
+    r.minFare = floor || null;
     const pl = latLngOf(r.pickup), dl = latLngOf(r.drop);
     if (['ride', 'delivery', 'cargo'].includes(category)) r.fairGuide = await growth.fareGuide({ country, category, vehicleType: data.vehicleType, pickup: pl, drop: dl, km: r.km }).catch(() => null);
     r.riskPickup = await growth.areaRisk(country, pl).catch(() => 0);
@@ -2574,13 +2611,20 @@ async function resolveFixedPrice(pricingModel, driverRecord, request) {
   // outright for anything priced outside 'negotiate', since letting
   // either side "counter" a fixed platform or provider rate would defeat
   // the entire point of it being fixed.
-  socket.on('thread:offer', ({ threadId, price, by }) => {
+  socket.on('thread:offer', ({ threadId, price, by } = {}, ack) => {
     if (by === 'driver' && !socket.data.approved) return;
     const t = threads.get(threadId);
     if (!t || t.status !== 'open') return;
     if (t.pricingModel && t.pricingModel !== 'negotiate') return; // fixed pricing — no counter-offers permitted
     if (requests.get(t.requestId)?.ussd) return; // phone bookings can't take counter-offers
+    {
+      const req = requests.get(t.requestId);
+      if (by === 'rider' && req && req.minFare && !(Number(price) >= req.minFare)) {
+        return typeof ack === 'function' && ack({ error: lowOfferMessage(req.country, req.minFare), minFare: req.minFare });
+      }
+    }
     t.offers.push({ by, price, ts: Date.now() });
+    if (typeof ack === 'function') ack({ ok: true });
     const r = requests.get(t.requestId);
     if (by === 'rider' && r && r.riderSocketId === socket.id) {
       io.to(t.driverSocketId).emit('thread:update', threadPublicView(t));

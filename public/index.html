@@ -1279,8 +1279,11 @@ function recalcFare(){
     if (res.demandMultiplier > 1) noteText += ' · busy right now';
     if (res.timeMultiplier > 1) noteText += ' · peak hours';
     if (res.penaltyApplied) noteText += ' · includes a small adjustment from your last cancelled trip';
+    if (res.minFare) noteText += ` · lowest offer ${res.currency} ${fmtUGX(res.minFare)}`;
     note.textContent = noteText;
-    if (!document.getElementById('fareInput').value) document.getElementById('fareInput').value = res.suggestedFare;
+    const fi = document.getElementById('fareInput');
+    fi.min = res.minFare || 0;
+    if (!fi.value || (res.minFare && Number(fi.value) < res.minFare)) fi.value = res.suggestedFare;
   });
 }
 document.getElementById('weightInput').addEventListener('input', recalcFare);
@@ -1574,7 +1577,7 @@ document.getElementById('btnRequest').onclick = ()=>{
   }, (res)=>{
     if (res && res.needVerification){ showStep('stepPlan'); openPhoneVerification(()=> document.getElementById('btnRequest').click()); return; }
     if (res && res.needSelfie){ showStep('stepPlan'); toast('Please add your photo first — it keeps drivers safe'); document.getElementById('riderPhotoInput').click(); return; }
-    if (res && res.error){ showStep('stepPlan'); toast(res.error); return; }
+    if (res && res.error){ showStep('stepPlan'); if (res.minFare) document.getElementById('fareInput').value = res.minFare; toast(res.error); return; }
     if (res && res.note) toast(res.note);
     loadWaitInfo(document.getElementById('searchWaitInfo'));
     if (res && res.error){ showStep('stepPlan'); toast(res.error); return; }
@@ -1638,7 +1641,9 @@ function renderThreads(){
       div.querySelector('.counter-row button').onclick = ()=>{
         const v = parseInt(div.querySelector('.counter-row input').value, 10);
         if (!v){ toast('Enter an amount'); return; }
-        socket.emit('thread:offer', {threadId:t.id, price:v, by:'rider'});
+        socket.emit('thread:offer', {threadId:t.id, price:v, by:'rider'}, (res)=>{
+          if (res && res.error){ toast(res.error); if (res.minFare) div.querySelector('.counter-row input').value = res.minFare; }
+        });
       };
     }
     wrap.appendChild(div);
@@ -2672,7 +2677,7 @@ async function submitBooking(){
   }, (res)=>{
     btn.disabled = false;
     if (res && res.needVerification){ openPhoneVerification(()=> submitBooking()); return; }
-    if (!res || res.error){ toast(res?.error || 'Could not book — try again'); return; }
+    if (!res || res.error){ if (res && res.minFare) document.getElementById('fareInput').value = res.minFare; toast(res?.error || 'Could not book — try again'); return; }
     toast('Booking sent to drivers — you\'ll see offers under My bookings');
     bookLater = false; updateWhenUI();
     resetPinsOnly(); clearStops();

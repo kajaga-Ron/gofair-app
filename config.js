@@ -78,17 +78,17 @@ const COUNTRIES = {
     wasteRates: { collectionFee: 40, recyclingPerKg: 2 } // placeholder — not researched against real Zambia waste-management pricing
   },
   MW: {
-    // Raised Dec 2026 after on-the-ground feedback from Malawi that fares
-    // were far below the market. The previous rates (car 400 + 100/km,
-    // about MWK 900 for 5km, roughly US$0.50) could not cover fuel,
-    // especially during the late-2026 fuel shortage.
-    // New car rate gives ~MWK 4,500 for 5km: a little under a normal
-    // Lilongwe taxi (price-guide sites quote ~MWK 5,000 + 400/km, about
-    // 7,000 for 5km) to keep the "fair price" promise, and riders can
-    // still offer more. Motorbike gives ~MWK 1,300 for a 3km hop, in the
-    // MWK 1,000-2,000 range reported for kabaza short trips.
-    // Check these against real agreed prices in Admin -> Rates -> Price
-    // check once Malawi trips build up, rather than guessing again.
+    // Dec 2026, second pass: matched to the market, not under it.
+    // Owner's rule: GoFair's suggested fare should EQUAL what taxis charge,
+    // not undercut them, or drivers won't accept (riders can still offer
+    // more and drivers can counter). Market checks:
+    //  - normal Lilongwe taxi, 8km: about MWK 9,800 (Expatistan, 2026)
+    //  - fare guide: MWK 5,000 start + 400/km (about 7,000 for 5km)
+    //  - airport (~25km): MWK 15,000-40,000 quoted
+    //  - Sky e-Ride (electric, premium): MWK 2,000-2,500 per km
+    // New car rate: 5km = 7,500, 8km = 9,900, 25km = 23,500.
+    // Kabaza short trips are MWK 1,000-2,000: motorbike 3km = 1,800.
+    // Previous: car 2000 + 500/km, motorbike 700 + 200/km.
     name: 'Malawi',
     currency: 'MWK',
     flag: '🇲🇼',
@@ -102,11 +102,11 @@ const COUNTRIES = {
     emergencyNumber: '997', // police / general emergency line
     mobileMoney: ['airtel'], // MTN does not operate in Malawi; TNM Mpamba is not integrated yet
     rates: {
-      motorcycle: { base: 700, perKm: 200 },
-      car: { base: 2000, perKm: 500 },
-      pickup_truck: { base: 3000, perKm: 750 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x), not independently researched
-      small_truck: { base: 5000, perKm: 1250 },
-      large_truck: { base: 8000, perKm: 2000 }
+      motorcycle: { base: 900, perKm: 300 },
+      car: { base: 3500, perKm: 800 },
+      pickup_truck: { base: 5000, perKm: 1200 }, // cargo rates — placeholder, scaled from the car rate (1.5x/2.5x/4x), not independently researched
+      small_truck: { base: 8500, perKm: 2000 },
+      large_truck: { base: 14000, perKm: 3200 }
     },
     wasteRates: { collectionFee: 800, recyclingPerKg: 30 } // placeholder — not researched against real Malawi waste-management pricing
   },
