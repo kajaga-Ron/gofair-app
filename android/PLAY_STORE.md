@@ -102,5 +102,6 @@ a phone from the live app).
 | Contacts | Only the contacts a user picks | Only to send them trip SMS | Trusted contacts, booking for others |
 | Purchase history | Yes | With payment providers | Payments |
 | Messages (support chat) | Yes | No | Customer support |
+| Voice or sound recordings | Yes, optional: only trip recordings a user chooses to send | No | Safety investigations (deleted after 30 days) |
 
 Data is encrypted in transit (HTTPS). Users can request deletion at the URL above.
